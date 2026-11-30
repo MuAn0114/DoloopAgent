@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: welfare-agent-config
+data:
+  MODEL_PROVIDER: mock
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: welfare-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: welfare-agent
+  template:
+    metadata:
+      labels:
+        app: welfare-agent
+    spec:
+      containers:
+        - name: api
+          image: welfare-agent:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: welfare-agent-config
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8000}
+            initialDelaySeconds: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8000}
+            initialDelaySeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: welfare-agent
+spec:
+  selector:
+    app: welfare-agent
+  ports:
+    - port: 80
+      targetPort: 8000
+  type: ClusterIP
