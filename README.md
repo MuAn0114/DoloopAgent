@@ -36,10 +36,7 @@ app/
   graph.py, llm.py           이전 경로 호환용 진입점
  data/programs.json          실제 사업이 아닌 가상 데이터
  tests/test_api.py           조건·LangGraph·HTTP·설정 테스트
- k8s/app.yaml                Mock 설정 및 배포 예시 (미배포)
- infra/terraform/            공급자 미정 자리 표시자 (미적용)
- .github/workflows/ci.yml    검사·테스트 예시 (미실행)
- docs/                      아키텍처 자료
+ docs/                      Draw.io 아키텍처 자료
 ```
 
 ## 로컬 실행: Mock 모드
@@ -78,7 +75,7 @@ set +a
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-`.env`는 Git 및 Docker 빌드 컨텍스트에서 제외합니다. 환경변수를 관리하는 다른 안전한 방법도 사용할 수 있습니다. 입력하는 값의 셸 문법에 주의하고 신뢰하지 않는 `.env`를 `source`하지 마세요.
+`.env`는 Git에서 제외합니다. 환경변수를 관리하는 다른 안전한 방법도 사용할 수 있습니다. 입력하는 값의 셸 문법에 주의하고 신뢰하지 않는 `.env`를 `source`하지 마세요.
 
 - `MODEL_PROVIDER=mock`: 기본값. 키 없이 고정 테스트 설명을 반환합니다.
 - `MODEL_PROVIDER=external`: 예시 제공자 OpenAI의 **Responses API**를 사용합니다. `OPENAI_API_KEY`와 계정에서 사용 가능한 `OPENAI_MODEL`을 반드시 지정해야 합니다. 미설정 시 서버 시작에 실패하며 API를 호출하지 않습니다. 제공자 미정 상태에서 선택한 교체 가능한 예시 구현입니다.
@@ -90,16 +87,13 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ## n8n 연동 계획
 
-현재 구현된 `POST /recommend`에 위 JSON을 보내면 `notice`, `model`, `recommendations`를 받습니다. 향후 같은 Kubernetes 네임스페이스의 n8n HTTP Request 노드가 `http://welfare-agent/recommend`로 요청할 수 있습니다. 사용자 기반 추천 호출 예시이며 **신규 공고 수집용 API는 아닙니다**.
+현재 구현된 `POST /recommend`에 위 JSON을 보내면 `notice`, `model`, `recommendations`를 받습니다. 향후 n8n HTTP Request 노드에서 애플리케이션에 접근 가능한 주소로 요청할 수 있습니다. 사용자 기반 추천 호출 예시이며 **신규 공고 수집용 API는 아닙니다**.
 
 매일 09:00 Asia/Seoul 수집은 추후 Schedule Trigger → 정부 API 조회 → 신규/변경 확인 → 전용 수집 서비스/저장소로 연결합니다. 현재 스케줄과 수집·갱신 API는 없습니다. 구체적인 수집 데이터는 [행정안전부 공공서비스 혜택 정보](https://www.data.go.kr/data/15113968/openapi.do)의 접근 조건과 필드를 확인해 연동합니다. 한 출처가 모든 사업을 포함한다고 가정하지 않습니다.
 
-## 향후 배포 및 검증
+## 아키텍처
 
-- `Dockerfile`: Mock 앱용 이미지 정의. `docker build -t welfare-agent:local-test .`는 로컬 이미지 빌드이며 베이스 이미지·패키지 다운로드가 필요합니다. 컨테이너 실행·클라우드 배포는 하지 않습니다.
-- `k8s/app.yaml`: `MODEL_PROVIDER=mock` ConfigMap, Deployment와 ClusterIP Service 예시. 외부 모델을 사용할 때는 Kubernetes Secret 등으로 키를 주입하고 접근 권한을 제한해야 합니다. 실제 배포 전 이미지 레지스트리, 인증, 네트워크 및 Secret 관리를 준비해야 합니다.
-- `infra/terraform/environments/dev/main.tf`: 제공자가 정해지기 전의 빈 설정. `terraform fmt -check`, 초기화 후 `terraform validate`는 코드 검증이고 `terraform apply`는 실제 인프라 변경입니다. 원격 state 암호화·접근 제한·잠금과 CI 인증은 공급자 선택 후 설계합니다.
-- `.github/workflows/ci.yml`: 저장소 루트 기준 검사·단위 테스트만 정의합니다. GitHub Actions에서 수동 실행할 때만 동작하며, push 시 자동으로 실행되지 않습니다. 이미지 푸시, Terraform 적용, CD는 없습니다.
+[Draw.io 아키텍처 파일](docs/benefits-ai-architecture-v2.drawio)을 diagrams.net에서 열어 편집할 수 있습니다. 공고 수집과 사용자 추천을 논리적인 영역으로 나눴습니다. 그림의 n8n 수집, 지원사업 DB, 벡터 검색, 자체 모델 서버 및 사용자 화면은 아직 구현하지 않았습니다. 외부 LLM 연동 코드는 있지만 실제 API 호출은 검증하지 않았습니다.
 
 ## 향후 개발 및 평가
 
