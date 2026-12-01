@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>공공서비스 수집 확인</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="eyebrow">LOCAL TEST · 정부24</span><h1>공공서비스 수집 확인</h1>
+      <p>공공데이터 수집 결과를 확인하는 개발용 화면입니다. 개인별 추천이나 신청 자격 판정은 제공하지 않습니다.</p></header>
+    <section class="panel">
+      <div class="actions"><button id="refresh">최근 결과 새로고침</button><button id="collect" class="primary">직접 수집 테스트</button></div>
+      <p>새로고침은 API를 호출하지 않습니다. 직접 수집 버튼은 n8n을 거치지 않고 정부 API를 조회합니다. DB 저장이 켜져 있으면 수집된 사업을 자동 임베딩합니다.</p>
+      <p>n8n은 별도 화면에서 수동 실행하세요. n8n 경로 호출 기록은 표시하지만, 이 개발용 경로는 호출자를 인증하지 않습니다.</p>
+      <p class="muted">각 실행은 API당 최대 2페이지(각 10건), 전체 최대 6회 요청합니다. 최근 수집 결과는 메모리에 보관되며, DB 저장은 별도 설정이 필요합니다.</p>
+    </section>
+    <section class="panel" aria-live="polite">
+      <div class="section-title"><h2>최근 수집 상태</h2><span id="status" class="badge">확인 중</span></div>
+      <p id="message"></p><p id="origin" class="muted"></p><p id="time" class="muted"></p><p id="details" class="muted"></p><p id="saved" class="muted"></p>
+    </section>
+    <section><div class="section-title"><h2>수집된 사업</h2><span id="count" class="muted"></span></div>
+      <div id="results" class="results"></div>
+    </section>
+    <section class="panel">
+      <div class="section-title"><h2>지원사업 DB</h2><button id="load-db">저장된 사업 확인</button></div>
+      <p id="db-message" class="muted">최근 수집 결과와 별개로 저장된 사업입니다.</p><div id="db-results"></div>
+    </section>
+    <section class="panel">
+      <h2>벡터 검색 테스트</h2><p class="muted">검색 결과는 관련도이며 신청 자격을 확정하지 않습니다. 먼저 임베딩 생성이 필요합니다.</p>
+      <form id="search-form"><label for="query">검색어</label> <input id="query" type="text" maxlength="300" required placeholder="예: 청년 주거 지원"><button class="primary">검색</button></form>
+      <p id="search-message" class="muted"></p><div id="search-results"></div>
+    </section>
+  </main>
+</body>
+</html>

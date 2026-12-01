@@ -1,0 +1,118 @@
+{
+  "name": "정부24 매일 수집 및 자동 임베딩 (수동 검증 후 활성화)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c2145012-888a-4f57-94cc-4b5f2670f801",
+      "name": "수동 테스트",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "notes": "수집 서비스에 실제 API 인증키를 안전하게 설정한 뒤 수동으로 실행합니다.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "83ab701c-3451-4e8c-a7a1-51c9d3d2e31f",
+      "name": "매일 오전 9시",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "notes": "Asia/Seoul 시간대. 수동 검증 후 사용자가 직접 게시하기 전에는 실행되지 않습니다.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ingestion:3000/ingestion/n8n",
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "053d3832-5d69-43bf-a0e8-bf7f14d7ab50",
+      "name": "수집 및 자동 임베딩 호출",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        200
+      ],
+      "notes": "수집 서비스가 실제 공공데이터를 조회하고 DB에 저장한 뒤 수집된 사업을 자동 임베딩합니다. 첫 모델 다운로드에 시간이 걸립니다.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nif (!['complete', 'partial'].includes(result.status)) throw new Error('수집 실패');\nif (result.database?.status !== 'saved') throw new Error('지원사업 DB 저장 실패 또는 비활성화');\nif (result.indexing?.status !== 'complete') throw new Error('자동 임베딩 실패 또는 미실행');\nreturn [{ json: { status: result.status, database: result.database, indexing: result.indexing, endpoints: result.endpoints, collected_at: result.completed_at } }];"
+      },
+      "id": "e8bd8879-ce55-4fa6-875d-d7df6b07940c",
+      "name": "결과 상태 확인",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        200
+      ],
+      "notes": "DB 저장과 자동 임베딩을 확인합니다. partial은 수집 페이지 제한이나 정보 누락이 있어 전체 수집이 아닙니다.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "수동 테스트": {
+      "main": [
+        [
+          {
+            "node": "수집 및 자동 임베딩 호출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "매일 오전 9시": {
+      "main": [
+        [
+          {
+            "node": "수집 및 자동 임베딩 호출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수집 및 자동 임베딩 호출": {
+      "main": [
+        [
+          {
+            "node": "결과 상태 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Seoul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "tags": []
+}

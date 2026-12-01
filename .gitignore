@@ -6,3 +6,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
+# 사용자 CSV와 모델 캐시는 저장소에 포함하지 않는다.
+data/imports/
+.fastembed_cache/

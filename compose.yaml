@@ -1,0 +1,92 @@
+# 로컬 개발용. 두 DB는 독립된 컨테이너와 볼륨을 사용한다.
+services:
+  program-db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PROGRAM_DB_NAME:-welfare}
+      POSTGRES_USER: ${PROGRAM_DB_USER:-welfare}
+      POSTGRES_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
+    ports:
+      - "127.0.0.1:${PROGRAM_DB_PORT:-15432}:5432"
+    volumes:
+      - program-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  vector-db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${VECTOR_DB_NAME:-documents}
+      POSTGRES_USER: ${VECTOR_DB_USER:-documents}
+      POSTGRES_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
+    ports:
+      - "127.0.0.1:${VECTOR_DB_PORT:-15433}:5432"
+    volumes:
+      - vector-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  ingestion:
+    # automation 프로필에서만 켜진다. 실제 키는 로컬 .env에서 전달한다.
+    profiles: ["automation"]
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      GOV24_SERVICE_KEY: ${GOV24_SERVICE_KEY:-}
+      INGESTION_SAVE_DB: ${INGESTION_SAVE_DB:-false}
+      PROGRAM_DB_HOST: program-db
+      PROGRAM_DB_PORT: 5432
+      PROGRAM_DB_NAME: ${PROGRAM_DB_NAME:-welfare}
+      PROGRAM_DB_USER: ${PROGRAM_DB_USER:-welfare}
+      PROGRAM_DB_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
+      VECTOR_DB_HOST: vector-db
+      VECTOR_DB_PORT: 5432
+      VECTOR_DB_NAME: ${VECTOR_DB_NAME:-documents}
+      VECTOR_DB_USER: ${VECTOR_DB_USER:-documents}
+      VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
+      FASTEMBED_CACHE_PATH: /model-cache
+      HF_HOME: /model-cache/huggingface
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - model-cache:/model-cache
+    depends_on:
+      program-db:
+        condition: service_healthy
+      vector-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  n8n:
+    profiles: ["automation"]
+    image: n8nio/n8n:1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      GENERIC_TIMEZONE: Asia/Seoul
+      TZ: Asia/Seoul
+      N8N_HOST: localhost
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false" # 로컬 HTTP 전용. 외부 운영 시 HTTPS와 인증을 구성한다.
+    volumes:
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      ingestion:
+        condition: service_healthy
+volumes:
+  program-data:
+  vector-data:
+  model-cache:
+  n8n-data:
