@@ -1,8 +1,8 @@
 from fastapi import FastAPI, Request as HttpRequest
 from fastapi.responses import JSONResponse
 
-from app.agent.graph import make_graph
-from app.ai.models import ExplanationModel, build_model
+from app.langgraph_workflow.graph import make_graph
+from app.llm_providers.providers import ExplanationModel, build_model
 from app.config import Settings
 from app.errors import ModelUnavailableError
 from app.models import Request, Response

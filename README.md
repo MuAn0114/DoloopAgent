@@ -31,13 +31,16 @@ app/
   repositories/programs.py   저장소 인터페이스와 JSON 구현
   services/eligibility.py   가상 조건 비교
   services/recommendation.py 비교 결과를 응답 데이터로 조립
-  agent/graph.py             LangGraph 노드·빈 결과 분기
-  ai/models.py               모델 인터페이스·Mock·OpenAI API 구현
+  langgraph_workflow/graph.py LangGraph 노드·빈 결과 분기
+  llm_providers/providers.py 모델 인터페이스·Mock·OpenAI API 구현
   graph.py, llm.py           이전 경로 호환용 진입점
  data/programs.json          실제 사업이 아닌 가상 데이터
+ n8n/README.md               n8n 수집 워크플로 연동 계획 (미구현)
  tests/test_api.py           조건·LangGraph·HTTP·설정 테스트
  docs/                      Draw.io 아키텍처 자료
 ```
+
+`langgraph_workflow`는 추천 작업의 실행 순서와 분기를 관리하고, `llm_providers`는 Mock과 외부 LLM 호출을 담당합니다. `n8n` 폴더에는 정기 수집 워크플로 계획만 있으며 실제 워크플로는 아직 구현되지 않았습니다. `app/graph.py`와 `app/llm.py`는 리팩터링 이전 경로로 불러오는 코드를 위한 호환용 파일입니다.
 
 ## 로컬 실행: Mock 모드
 

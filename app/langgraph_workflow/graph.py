@@ -1,7 +1,7 @@
 from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
-from app.ai.models import ExplanationModel
+from app.llm_providers.providers import ExplanationModel
 from app.models import Profile, Recommendation
 from app.domain.program import Program
 from app.repositories.programs import ProgramRepository

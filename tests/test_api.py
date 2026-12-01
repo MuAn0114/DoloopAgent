@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 from fastapi.testclient import TestClient
 
-from app.ai.models import MockModel, OpenAIModel, build_model
+from app.llm_providers.providers import MockModel, OpenAIModel, build_model
 from app.config import Settings
 from app.domain.program import Program
 from app.errors import ConfigurationError

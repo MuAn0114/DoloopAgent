@@ -1,5 +1,5 @@
-"""모델 구현은 app.ai.models로 이동했다."""
-from app.ai.models import ExplanationModel as Model, MockModel, build_model
+"""기존 경로 호환용. 실제 모델 구현은 app.llm_providers에 있다."""
+from app.llm_providers.providers import ExplanationModel as Model, MockModel, build_model
 from app.config import Settings
 
 
