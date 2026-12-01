@@ -1,3 +1,5 @@
+"""Mock과 외부 LLM이 공통 설명 인터페이스를 제공하도록 한다."""
+
 import json
 from typing import Protocol
 import httpx
@@ -8,10 +10,12 @@ from app.models import Recommendation
 
 
 class ExplanationModel(Protocol):
+    """비교 결과를 받아 설명 문자열을 반환하는 모델 계약."""
     def explain(self, recommendation: Recommendation) -> str: ...
 
 
 class MockModel:
+    """외부 API 키와 비용 없이 전체 요청 흐름을 검증하는 고정 응답 모델."""
     def explain(self, recommendation: Recommendation) -> str:
         return '가상 데이터와 규칙을 이용한 테스트 결과입니다. 실제 신청 자격은 공식 공고를 확인하세요.'
 
@@ -62,6 +66,7 @@ class OpenAIModel:
 
 
 def build_model(settings: Settings) -> ExplanationModel:
+    """설정에 맞는 모델을 선택한다. 자체 모델 서버 구현은 추후 추가한다."""
     if settings.model_provider == 'mock':
         return MockModel()
     if settings.model_provider == 'external':

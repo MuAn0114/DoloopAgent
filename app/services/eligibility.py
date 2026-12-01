@@ -1,3 +1,5 @@
+"""사용자 프로필과 가상 공고를 규칙으로 비교한다."""
+
 from typing import Literal
 from app.domain.program import Program
 from app.models import Finding, Profile
@@ -8,6 +10,7 @@ Status = Literal['match', 'unknown', 'mismatch']
 class EligibilityEvaluator:
     """명시된 가상 조건만 비교한다. 실제 정책 자격 심사가 아니다."""
     def evaluate(self, profile: Profile, program: Program) -> tuple[Status, list[Finding]]:
+        """프로필과 사업을 받아 전체 상태 및 항목별 근거를 반환한다."""
         findings: list[Finding] = []
         if program.age_min is None or program.age_max is None:
             findings.append(Finding(field='age', status='unknown', reason='공고 연령 조건이 불명확합니다.'))
@@ -40,6 +43,7 @@ class EligibilityEvaluator:
         else:
             findings.append(Finding(field='income_band', status='match', reason='가상 공고에서 소득 조건이 없다고 명시했습니다.'))
 
+        # 불일치가 우선이며, 불일치가 없어도 모르는 조건이 있으면 확정하지 않는다.
         statuses = {finding.status for finding in findings}
         overall: Status = 'mismatch' if 'mismatch' in statuses else 'unknown' if 'unknown' in statuses else 'match'
         return overall, findings

@@ -1,7 +1,5 @@
 import json
 import unittest
-from pathlib import Path
-
 import httpx
 from fastapi.testclient import TestClient
 
@@ -48,6 +46,28 @@ class ApiTest(unittest.TestCase):
         response = client.post('/recommend', json={'profile': {'interests': ['농업']}})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['recommendations'], [])
+        self.assertIn('찾지 못했습니다', response.json()['notice'])
+
+    def test_fastapi_graph_calls_injected_repository_and_model(self):
+        calls = []
+
+        class RecordingRepository:
+            def find(self, interests):
+                calls.append(('search', interests))
+                return [Program(id='fake', title='가상 교육', benefit='가상', category='교육',
+                                age_min=18, age_max=39, regions=['전국'],
+                                employment_rule='none', income_rule='none')]
+
+        class RecordingModel:
+            def explain(self, recommendation):
+                calls.append(('explain', recommendation.status))
+                return '가상 설명'
+
+        client = TestClient(create_app(Settings(), repository=RecordingRepository(), model=RecordingModel()))
+        response = client.post('/recommend', json={'profile': {'age': 25, 'interests': ['교육']}})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [('search', ['교육']), ('explain', 'match')])
+        self.assertEqual(response.json()['recommendations'][0]['explanation'], '가상 설명')
 
     def test_validation(self):
         self.assertEqual(self.client.post('/recommend', json={'profile': {'age': -1}}).status_code, 422)
