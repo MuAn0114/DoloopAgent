@@ -95,11 +95,11 @@ docker compose --profile automation exec document-worker python -m app.job_queue
 
 ## WSL에서 학습한 자체 LLM 연결
 
-기존 어댑터는 삭제·수정하지 않는다. 다음 파일은 사용자가 보여준 추가 학습 어댑터 경로를 가리키도록 **별도**로 추가했다.
+기존 학습 폴더는 삭제·수정하지 않는다. 사용자가 제공한 추가 학습 어댑터를 별도 경로에 보관하며 다음 설정이 그 경로를 가리킨다.
 
 ```text
 training/configs/qwen25_local_continued_api.yaml
-→ training/runs/qwen25-lora-continued-1000/
+→ models/qwen25-lora-continued-1000/
 ```
 
 LlamaFactory 서버는 기본 Qwen 모델과 LoRA 어댑터 둘 다 필요하다. Qwen 가중치가 캐시에 없다면 약 3.09GB의 가중치와 추가 모델 파일을 내려받을 수 있다. 인터넷·디스크·이용 권리를 확인한다. 학습·모델 병합·외부 LLM API는 실행하지 않는다.
@@ -109,7 +109,7 @@ LlamaFactory 서버는 기본 Qwen 모델과 LoRA 어댑터 둘 다 필요하다
 ```bash
 cd ~/DoloopAgent/welfare-agent
 source .llama_env314/bin/activate
-ls training/runs/qwen25-lora-continued-1000/adapter_model.safetensors
+ls models/qwen25-lora-continued-1000/adapter_model.safetensors
 python -c "import torch; print('GPU 사용 가능:', torch.cuda.is_available())"
 ```
 

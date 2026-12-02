@@ -19,5 +19,6 @@ training/results/
 .llama_env314/
 .llama_cache/
 *.safetensors
+!models/qwen25-lora-continued-1000/adapter_model.safetensors
 *.gguf
 *.ckpt
