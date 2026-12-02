@@ -106,4 +106,4 @@ python -m training.compare --base training/results/base/generated_predictions.js
 
 ## 보안과 보관
 
-`.env`, `data/imports/`, `.llama_env/`, `.llama_cache/`, `training/generated/`, `training/runs/`, `training/results/`, 모델 체크포인트는 Git에 올리지 마세요. 학습 예시와 평가 출력에는 공고 원문과 연락처 등 민감 내용이 남을 수 있습니다. 실제 사용자 프로필을 학습에 사용하지 마세요. 추후 로컬 추론 서버로 전달하는 내용에는 검색 원문과 사용자 정보가 포함될 수 있으므로 전송 범위·접근 통제를 설계해야 합니다. GitHub에는 자동 커밋하거나 푸시하지 않았습니다.
+`.env`, `data/imports/`, `.llama_env/`, `.llama_cache/`, `training/generated/`, `training/runs/`, `training/results/`, 일반 학습 체크포인트는 Git에 올리지 마세요. 사용자가 제공한 최신 LoRA 어댑터만 예외로 `models/qwen25-lora-continued-1000/`에 포함되어 있습니다. 학습 예시와 평가 출력에는 공고 원문과 연락처 등 민감 내용이 남을 수 있습니다. 실제 사용자 프로필을 학습에 사용하지 마세요. 로컬 추론 서버로 전달하는 내용에는 검색 원문과 사용자 정보가 포함될 수 있으므로 전송 범위·접근 통제를 설계해야 합니다.
