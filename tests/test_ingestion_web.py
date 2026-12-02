@@ -70,7 +70,7 @@ class IngestionWebTest(unittest.TestCase):
         # 테스트용 주입 데이터만 사용하며 실제 API나 DB를 호출하지 않는다.
         with patch.dict('os.environ', {'INGESTION_SAVE_DB': 'true'}), \
              patch('app.storage.programs.ProgramStore') as store:
-            store.return_value.get_many.side_effect = RuntimeError('TEST_FAKE_SECRET')
+            store.return_value.upsert_many.side_effect = RuntimeError('TEST_FAKE_SECRET')
             client = TestClient(create_ingestion_app(FakePageClient(), 'live'))
             response = client.post('/ingestion/n8n')
             self.assertEqual(response.json()['status'], 'partial')

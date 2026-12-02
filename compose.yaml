@@ -35,6 +35,7 @@ services:
   ingestion:
     # automation 프로필에서만 켜진다. 실제 키는 로컬 .env에서 전달한다.
     profiles: ["automation"]
+    image: welfare-agent-app:local
     restart: unless-stopped
     build:
       context: .
@@ -54,6 +55,9 @@ services:
       VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
       FASTEMBED_CACHE_PATH: /model-cache
       HF_HOME: /model-cache/huggingface
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-disabled}
+      LOCAL_LLM_BASE_URL: ${LOCAL_LLM_BASE_URL:-}
+      LOCAL_LLM_MODEL: ${LOCAL_LLM_MODEL:-}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -68,6 +72,35 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+  document-worker:
+    # 이미지 파일은 수집 서비스와 공유하고 실행 명령만 다르다.
+    profiles: ["automation"]
+    image: welfare-agent-app:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.document_worker"]
+    restart: unless-stopped
+    environment:
+      PROGRAM_DB_HOST: program-db
+      PROGRAM_DB_PORT: 5432
+      PROGRAM_DB_NAME: ${PROGRAM_DB_NAME:-welfare}
+      PROGRAM_DB_USER: ${PROGRAM_DB_USER:-welfare}
+      PROGRAM_DB_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
+      VECTOR_DB_HOST: vector-db
+      VECTOR_DB_PORT: 5432
+      VECTOR_DB_NAME: ${VECTOR_DB_NAME:-documents}
+      VECTOR_DB_USER: ${VECTOR_DB_USER:-documents}
+      VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
+      FASTEMBED_CACHE_PATH: /model-cache
+      HF_HOME: /model-cache/huggingface
+      WORKER_LEASE_SECONDS: ${WORKER_LEASE_SECONDS:-300}
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-3}
+    volumes:
+      - model-cache:/model-cache
+    depends_on:
+      ingestion:
+        condition: service_healthy
   n8n:
     profiles: ["automation"]
     image: n8nio/n8n:1

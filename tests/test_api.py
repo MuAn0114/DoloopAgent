@@ -28,7 +28,7 @@ class ApiTest(unittest.TestCase):
             build_model(Settings())
         with self.assertRaisesRegex(ConfigurationError, 'OPENAI_API_KEY'):
             build_model(Settings(model_provider='external'))
-        with self.assertRaisesRegex(ConfigurationError, '구현되지'):
+        with self.assertRaisesRegex(ConfigurationError, 'LOCAL_LLM_BASE_URL'):
             build_model(Settings(model_provider='local'))
         with self.assertRaises(ConfigurationError):
             build_model(Settings(model_provider='mock'))

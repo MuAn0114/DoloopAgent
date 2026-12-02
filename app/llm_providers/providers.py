@@ -66,6 +66,6 @@ def build_model(settings: Settings) -> ExplanationModel:
     if settings.model_provider == 'external':
         return OpenAIModel(settings.openai_api_key, settings.openai_model)
     if settings.model_provider == 'local':
-        # 추후 구현 예정: 자체 모델 추론 서버용 ExplanationModel 구현체를 연결한다.
-        raise ConfigurationError('local 모델 서버 연결은 아직 구현되지 않았습니다.')
+        from app.llm_providers.local_server import LocalModel
+        return LocalModel(settings.local_llm_base_url, settings.local_llm_model)
     raise ConfigurationError(f'지원하지 않는 MODEL_PROVIDER: {settings.model_provider}')

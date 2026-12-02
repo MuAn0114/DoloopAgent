@@ -10,35 +10,50 @@ from app.vector_search.indexer import index_selected
 from tests.support import FakePageClient
 
 class AutoIngestionTest(unittest.TestCase):
-    def run_collection(self, program_store, indexer):
+    def run_collection(self, program_store):
         with patch.dict('os.environ', {'INGESTION_SAVE_DB':'true'}), \
              patch('app.storage.programs.ProgramStore', return_value=program_store), \
-             patch('app.vector_search.indexer.index_selected', side_effect=indexer):
+             patch('app.vector_search.indexer.index_selected', side_effect=AssertionError('수집 API가 임베딩하면 안 됨')):
             return TestClient(create_ingestion_app(FakePageClient(), 'live')).post('/ingestion/n8n').json()
 
-    def test_collection_saves_then_indexes_only_collected_ids(self):
+    def test_collection_saves_and_registers_jobs_without_direct_embedding(self):
         calls=[]
         class Programs:
             def get_many(self, ids): return {}
-            def upsert_many(self, rows):
-                calls.append(('saved', [r['source_id'] for r in rows])); return {'new':len(rows)}
-        def indexing(ids, programs):
-            calls.append(('indexed', ids)); return {'indexed':2,'unchanged':0,'failed':0,'missing':0,'unprocessed':0}
-        result=self.run_collection(Programs(), indexing)
+            def upsert_many(self, rows, enqueue=False, preserve_missing=False):
+                calls.append(('saved_and_queued', [r['source_id'] for r in rows], enqueue, preserve_missing))
+                return {'new':len(rows), 'queue':{'registered':len(rows), 'already_registered':0}}
+        result=self.run_collection(Programs())
         self.assertEqual(result['database']['status'], 'saved')
-        self.assertEqual(result['indexing']['status'], 'complete')
-        self.assertEqual(calls, [('saved',['TEST-001','TEST-002']), ('indexed',['TEST-001','TEST-002'])])
+        self.assertEqual(result['queue']['status'], 'queued')
+        self.assertEqual(result['indexing']['status'], 'unverified')
+        self.assertEqual(calls, [('saved_and_queued',['TEST-001','TEST-002'],True,True)])
 
-    def test_index_failure_does_not_hide_saved_data(self):
+    def test_transaction_failure_does_not_report_saved(self):
         class Programs:
             def get_many(self, ids): return {}
-            def upsert_many(self, rows): return {'new':len(rows)}
-        def indexing(ids, programs): raise RuntimeError('TEST_SECRET')
-        result=self.run_collection(Programs(), indexing)
+            def upsert_many(self, rows, enqueue=False, preserve_missing=False): raise RuntimeError('TEST_SECRET')
+        result=self.run_collection(Programs())
         self.assertEqual(result['status'], 'partial')
-        self.assertEqual(result['database']['status'], 'saved')
-        self.assertEqual(result['indexing']['status'], 'failed')
+        self.assertEqual(result['database']['status'], 'failed')
+        self.assertEqual(result['queue']['status'], 'failed')
         self.assertNotIn('TEST_SECRET', str(result))
+
+    def test_partial_api_collection_preserves_existing_csv_fields(self):
+        class Programs:
+            def get_many(self, ids):
+                old = {'source_fields': {'selection_criteria': '기존 기준'}, 'conditions_raw': [],
+                       'target_description': None, 'benefit_description': None,
+                       'application_period': None, 'source_url': None, 'source_updated_at': None}
+                return {sid: old for sid in ids}
+            def upsert_many(self, rows, enqueue=False, preserve_missing=False):
+                self.rows = rows
+                self.preserve_missing = preserve_missing
+                return {'updated': len(rows), 'queue': {'registered':len(rows), 'already_registered':0}}
+        programs = Programs()
+        result = self.run_collection(programs)
+        self.assertEqual(result['database']['status'], 'saved')
+        self.assertTrue(programs.preserve_missing)  # 실제 병합은 DB 트랜잭션 안에서 검증한다.
 
     def test_changed_hash_and_missing_ids(self):
         class Programs:
@@ -70,9 +85,9 @@ class AutoIngestionTest(unittest.TestCase):
         script="""const fs=require('fs');const code=fs.readFileSync(0,'utf8');
           const run=new Function('$input',code);
           const input=x=>({first:()=>({json:x})});
-          let ok=run(input({status:'partial',database:{status:'saved'},indexing:{status:'complete'}}));
+          let ok=run(input({status:'partial',database:{status:'saved'},queue:{status:'queued'},indexing:{status:'pending'}}));
           if(ok[0].json.status!=='partial') process.exit(2);
-          try{run(input({status:'partial',database:{status:'saved'},indexing:{status:'failed'}}));process.exit(3)}catch(e){}
+          try{run(input({status:'partial',database:{status:'saved'},queue:{status:'failed'}}));process.exit(3)}catch(e){}
         """
         result=subprocess.run(['node','-e',script],input=code,text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr)

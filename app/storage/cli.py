@@ -3,7 +3,6 @@ import argparse
 import json
 from app.storage.schema import initialize
 from app.storage.csv_import import import_csv
-from app.vector_search.indexer import index_programs
 
 def main():
     parser = argparse.ArgumentParser(description='지원사업 및 문서 검색 DB 관리')
@@ -16,7 +15,10 @@ def main():
     if args.command == 'init':
         initialize(); result = {'status': 'ok'}
     elif args.command == 'import-csv': result = import_csv(args.public, args.conditions)
-    else: result = index_programs(args.limit)
+    else:
+        # 기존 index 명령도 실제 임베딩은 Worker에 맡긴다.
+        from app.job_queue.store import JobQueue
+        result = {'registered': JobQueue().enqueue_existing(args.limit), 'status': 'queued'}
     print(json.dumps(result, ensure_ascii=False))
     if result.get('failed', 0): raise SystemExit(1)
 

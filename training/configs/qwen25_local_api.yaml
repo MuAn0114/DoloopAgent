@@ -1,0 +1,8 @@
+# 사용자가 WSL에서 직접 실행할 추론 서버 예시. 모델 파일과 GPU가 필요하다.
+model_name_or_path: Qwen/Qwen2.5-1.5B-Instruct
+model_revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+adapter_name_or_path: training/runs/qwen25-lora-pilot
+template: qwen
+finetuning_type: lora
+infer_backend: huggingface
+trust_remote_code: false

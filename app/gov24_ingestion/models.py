@@ -16,6 +16,7 @@ class CollectedProgram(BaseModel):
     collected_at: str
     source_updated_at: str | None = None
     conditions_raw: list[dict[str, Any]] = Field(default_factory=list)
+    source_fields: dict[str, str] = Field(default_factory=dict)
     conditions_extracted: None = None  # 실제 자격조건 추출은 아직 구현하지 않았다.
     detail_found: bool = False
     conditions_found: bool = False

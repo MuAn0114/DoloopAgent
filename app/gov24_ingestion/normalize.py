@@ -38,13 +38,19 @@ def normalize(list_rows: list[dict], detail_rows: list[dict], condition_rows: li
         # 세부 공고가 여러 건이면 임의로 선택하지 않고 별도 확인하도록 한다.
         detail = detail_matches[0] if len(detail_matches) == 1 else {}
         cond = conditions.get(service_id, [])
+        # Swagger에 명시된 목록·상세 필드를 보존한다. 누락은 알 수 없는 값으로 둔다.
+        source_columns = {'purpose_summary': '서비스목적요약', 'selection_criteria': '선정기준',
+                          'application_method': '신청방법', 'service_field': '서비스분야',
+                          'reception_agency': '접수기관', 'source_registered_at': '등록일시'}
+        source_fields = {key: value for key, column in source_columns.items()
+                         if (value := (_text(detail, column) or _text(record, column)))}
         programs.append(CollectedProgram(
             source_id=service_id, title=title, organization=_text(record, '소관기관명'),
             target_description=_text(detail, '지원대상') or _text(record, '지원대상'),
             benefit_description=_text(detail, '지원내용') or _text(record, '지원내용'),
             application_period=_text(detail, '신청기한') or _text(record, '신청기한'),
             source_url=_text(record, '상세조회URL'), collected_at=now,
-            source_updated_at=_text(record, '수정일시'), conditions_raw=cond,
+            source_updated_at=_text(record, '수정일시'), conditions_raw=cond, source_fields=source_fields,
             detail_found=len(detail_matches) == 1, conditions_found=bool(cond),
         ))
     return programs, rejected

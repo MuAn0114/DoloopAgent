@@ -15,7 +15,8 @@ class TwoDbIntegration(unittest.TestCase):
         initialize()
         sid = 'test-' + uuid4().hex
         store, vectors = ProgramStore(), VectorStore()
-        row = {'source_id':sid, 'title':'가상 사업', 'origin':'test', 'conditions_raw':[]}
+        row = {'source_id':sid, 'title':'가상 사업', 'origin':'test', 'conditions_raw':[],
+               'source_fields': {'selection_criteria': '가상 선정 기준'}}
         vector = [1.0] + [0.0] * 383  # 이 벡터는 DB 연결 검증 전용이며 실제 임베딩이 아니다.
         class FakeModel:
             def embed(self, texts): return [vector]
@@ -23,6 +24,7 @@ class TwoDbIntegration(unittest.TestCase):
             self.assertEqual(store.upsert_many([row])['new'], 1)
             self.assertEqual(store.upsert_many([row])['unchanged'], 1)
             source_hash = store.get_many([sid])[sid]['content_hash']
+            self.assertEqual(store.get_many([sid])[sid]['source_fields']['selection_criteria'], '가상 선정 기준')
             vectors.replace(sid, MODEL_ID, source_hash, ['가상 문서'], [vector])
             hits = vectors.search(MODEL_ID, vector, 60)
             self.assertIn(sid, [h['source_id'] for h in hits])

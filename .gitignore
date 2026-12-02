@@ -8,4 +8,16 @@ __pycache__/
 !.env.example
 # 사용자 CSV와 모델 캐시는 저장소에 포함하지 않는다.
 data/imports/
+data/exports/
+local-backups/
 .fastembed_cache/
+# 학습 데이터는 검수·라이선스 확인 전 저장소에 올리지 않는다.
+training/generated/
+training/runs/
+training/results/
+.llama_env/
+.llama_env314/
+.llama_cache/
+*.safetensors
+*.gguf
+*.ckpt

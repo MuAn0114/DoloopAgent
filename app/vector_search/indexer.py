@@ -5,9 +5,12 @@ from app.vector_search.store import VectorStore
 
 
 def document_text(row):
-    return '\n'.join(f'{label}: {row[key]}' for key,label in
+    basic = [(label, row.get(key)) for key,label in
       [('title','사업명'), ('organization','기관'), ('target_description','지원 대상'), ('benefit_description','지원 내용')]
-      if row.get(key))
+    ]
+    fields = row.get('source_fields') or {}
+    extra = [(label, fields.get(key)) for key, label in [('purpose_summary','사업 목적'), ('selection_criteria','선정 기준'), ('service_field','분야')]]
+    return '\n'.join(f'{label}: {value}' for label, value in basic + extra if value)
 
 def index_selected(source_ids, embedder=None, programs=None, vectors=None):
     """이번 수집 사업만 색인한다. 재실행 시 기존 해시가 같으면 건너뛴다."""

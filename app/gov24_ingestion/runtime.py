@@ -28,41 +28,32 @@ class CollectionRuntime:
                 service = CollectionService(self._client_factory(), self._store, self._mode)
                 result = service.preview()
                 code = 200
-                # 명시적으로 활성화한 실제 수집만 DB에 저장하고, 수집한 사업을 자동 색인한다.
+                # 실제 수집만 저장한다. 사업과 큐 등록은 같은 DB 트랜잭션이다.
                 if self._mode == 'live' and os.getenv('INGESTION_SAVE_DB', '').lower() == 'true':
                     try:
                         from app.storage.programs import ProgramStore
                         store = ProgramStore()
                         records = []
                         items = result['results']
-                        previous = store.get_many([item['program']['source_id'] for item in items])
                         for item in items:
                             record = dict(item['program'])
-                            old = previous.get(record['source_id'])
-                            # 제한된 페이지의 누락을 기존 지원조건 삭제로 오인하지 않는다.
-                            if old and not record.get('conditions_found'):
-                                record['conditions_raw'] = old['conditions_raw']
-                            for field in ('target_description', 'benefit_description', 'application_period', 'source_url', 'source_updated_at'):
-                                if old and not record.get(field): record[field] = old[field]
                             record['origin'] = 'api_' + origin
                             records.append(record)
-                        result['database'] = {'status': 'saved', 'counts': store.upsert_many(records)}
-                        try:
-                            from app.vector_search.indexer import index_selected
-                            stats = index_selected([r['source_id'] for r in records], programs=store)
-                            failed = stats['failed'] or stats['missing'] or stats['unprocessed']
-                            result['indexing'] = {'status': 'failed' if failed else 'complete', 'counts': stats}
-                            if failed: result['status'] = 'partial'
-                        except Exception:
-                            # 지원사업 DB 저장과 벡터 DB 저장은 별도 트랜잭션이다.
-                            result['indexing'] = {'status': 'failed', 'message': '자동 임베딩에 실패했습니다. DB와 모델 설정을 확인하고 다시 수집하세요.'}
-                            result['status'] = 'partial'
+                        stats = store.upsert_many(records, enqueue=True, preserve_missing=True)
+                        queue_stats = stats.pop('queue')
+                        result['database'] = {'status': 'saved', 'counts': stats}
+                        result['queue'] = {'status': 'queued', 'counts': queue_stats,
+                                           'message': '작업 등록 또는 기존 작업을 확인했습니다. 실제 처리 상태는 Worker 상태를 확인하세요.'}
+                        result['indexing'] = {'status': 'unverified',
+                                              'message': '이 응답은 벡터 저장 완료를 확인하지 않습니다. Worker 상태를 확인하세요.'}
                     except Exception:
-                        result['database'] = {'status': 'failed', 'message': '지원사업 DB 저장에 실패했습니다. DB 설정을 확인하세요.'}
+                        result['database'] = {'status': 'failed', 'message': '사업 저장 또는 큐 등록을 확인하지 못했습니다. DB와 큐 설정을 확인하세요.'}
+                        result['queue'] = {'status': 'failed', 'message': '작업 등록 여부를 확인하지 못했습니다.'}
                         result['indexing'] = {'status': 'not_started'}
                         result['status'] = 'partial'
                 else:
                     result['database'] = {'status': 'not_saved', 'message': 'DB 저장이 활성화되지 않았거나 테스트 데이터입니다.'}
+                    result['queue'] = {'status': 'not_queued'}
                     result['indexing'] = {'status': 'not_started'}
             except MissingKeyError:
                 code, result = 503, {'status': 'failed', 'message': 'GOV24_SERVICE_KEY가 설정되지 않았습니다. 수집 서비스 실행 환경을 확인하세요.', 'results': []}

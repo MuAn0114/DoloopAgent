@@ -17,6 +17,17 @@ WEB_DIR = Path(__file__).parent / 'web'
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=300)
 
+class RecommendationProfile(BaseModel):
+    age: int | None = Field(default=None, ge=0, le=120)
+    region: str | None = Field(default=None, max_length=80)
+    employment: str | None = Field(default=None, max_length=80)
+    income_band: str | None = Field(default=None, max_length=80)
+    interests: list[str] = Field(default_factory=list, max_length=10)
+
+class RealRecommendationRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+    profile: RecommendationProfile = Field(default_factory=RecommendationProfile)
+    include_explanations: bool = False
 
 def create_ingestion_app(client=None, mode='live') -> FastAPI:
     # 서비스는 실제 API만 사용하며 테스트에서만 대체 클라이언트를 주입한다.
@@ -61,6 +72,30 @@ def create_ingestion_app(client=None, mode='live') -> FastAPI:
         except Exception:
             return JSONResponse(status_code=503, content={'message': '지원사업 DB 연결 또는 초기화 상태를 확인하세요.', 'results': []})
 
+    @app.get('/jobs/status')
+    def job_status():
+        """사업 DB의 영속 큐를 조회한다. 작업을 실행하지 않는다."""
+        try:
+            from app.job_queue.store import JobQueue
+            return JobQueue().summary()
+        except Exception:
+            return JSONResponse(status_code=503, content={'message': '작업 큐 DB 연결 또는 초기화 상태를 확인하세요.'})
+
+    @app.post('/jobs/{job_id}/retry')
+    def retry_job(job_id: int, request: Request):
+        check_origin(request)
+        if job_id < 1:
+            raise HTTPException(status_code=422, detail='작업 번호를 확인하세요.')
+        try:
+            from app.job_queue.store import JobQueue
+            if not JobQueue().retry_failed(job_id):
+                raise HTTPException(status_code=409, detail='현재 버전의 실패 작업만 재시도할 수 있습니다.')
+            return {'status': 'queued', 'message': '작업을 다시 대기열에 등록했습니다.'}
+        except HTTPException:
+            raise
+        except Exception:
+            return JSONResponse(status_code=503, content={'message': '작업 큐를 확인하세요.'})
+
     @app.post('/database/search')
     def database_search(body: SearchRequest, request: Request):
         check_origin(request)
@@ -75,6 +110,40 @@ def create_ingestion_app(client=None, mode='live') -> FastAPI:
             return {'source': 'vector_db_and_program_db', 'notice': '의미 검색 결과이며 신청 자격을 확정하지 않습니다.', **result}
         except Exception:
             return JSONResponse(status_code=503, content={'message': 'DB 또는 임베딩 모델 설정과 인덱싱 상태를 확인하세요.', 'results': []})
+
+    @app.post('/database/recommend')
+    def real_recommend(body: RealRecommendationRequest, request: Request):
+        """실제 검색 후보와 미검증 조건을 분리한다. 모델 호출은 선택 사항이다."""
+        check_origin(request)
+        if not body.query.strip() or any(len(interest) > 80 for interest in body.profile.interests):
+            raise HTTPException(status_code=422, detail='검색어와 관심 분야 길이를 확인하세요.')
+        from app.errors import ConfigurationError, ModelUnavailableError
+        from app.services.real_recommendation import NOTICE, make_recommendation_graph
+
+        class LazyModel:
+            def explain(self, recommendation):
+                # 검색 결과가 없을 때는 설정을 읽거나 모델을 호출하지 않는다.
+                from app.config import Settings
+                from app.llm_providers.providers import build_model
+                settings = Settings.from_env()
+                if settings.model_provider != 'local':
+                    raise ConfigurationError('웹 시험에서는 로컬 모델만 사용할 수 있습니다.')
+                return build_model(settings).explain(recommendation)
+        try:
+            from app.storage.programs import ProgramStore
+            from app.vector_search.embedding import get_embedder
+            from app.vector_search.store import VectorStore
+            graph = make_recommendation_graph(ProgramStore(), VectorStore(), get_embedder(), LazyModel())
+            result = graph.invoke({'query': body.query.strip(), 'profile': body.profile.model_dump(),
+                                   'include_explanations': body.include_explanations})
+            return {'source': 'vector_db_and_program_db', 'notice': NOTICE,
+                    'explanations_requested': body.include_explanations,
+                    'message': None if result['results'] else '관련 검색 결과가 없습니다.',
+                    'results': result['results'], 'skipped': result.get('skipped', 0)}
+        except (ConfigurationError, ModelUnavailableError):
+            return JSONResponse(status_code=503, content={'message': '설명 모델 설정 또는 서버 연결을 확인하세요.', 'results': []})
+        except Exception:
+            return JSONResponse(status_code=503, content={'message': '검색 DB 또는 임베딩 설정을 확인하세요.', 'results': []})
 
     def execute(request: Request, origin: str):
         check_origin(request)

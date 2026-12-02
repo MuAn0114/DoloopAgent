@@ -3,6 +3,11 @@ import csv
 from collections import Counter
 from app.storage.programs import ProgramStore
 
+SOURCE_COLUMNS = {
+    'purpose_summary': '서비스목적요약', 'selection_criteria': '선정기준',
+    'application_method': '신청방법', 'service_field': '서비스분야',
+    'reception_agency': '접수기관', 'source_registered_at': '등록일시',
+}
 
 def read_csv(path):
     csv.field_size_limit(10_000_000)
@@ -29,6 +34,7 @@ def make_records(public_rows, condition_rows):
           'benefit_description': row.get('지원내용') or None, 'application_period': row.get('신청기한') or None,
           'source_url': row.get('상세조회URL') or None, 'source_updated_at': row.get('수정일시') or None,
           'collected_at': None, 'origin': 'csv',
+          'source_fields': {key: row.get(column) or None for key, column in SOURCE_COLUMNS.items()},
           'conditions_raw': [{k:v for k,v in cond.items() if k.startswith('JA')}] if cond else []})
     return records, rejected, sum(1 for r in records if not r['conditions_raw'])
 
