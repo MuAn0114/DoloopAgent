@@ -5,17 +5,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-import httpx
 import yaml
 
 from training.prepare import prepare, cluster_records
 from training.validate import validate
 from training.compare import compare
-from app.config import Settings
-from app.errors import ConfigurationError, ModelUnavailableError
-from app.llm_providers.providers import build_model
-from app.llm_providers.local_server import LocalModel
-from app.models import Recommendation
 
 
 def write_csv(path, fields, rows):
@@ -92,30 +86,5 @@ class TrainingPipelineTest(unittest.TestCase):
         self.assertEqual(adapter['adapter_name_or_path'],train['output_dir'])
 
 
-class LocalProviderTest(unittest.TestCase):
-    def recommendation(self):
-        return Recommendation(id='test',title='테스트',status='unknown',reasons=[],benefit='원문',
-            apply_period='확인 필요',source_url=None,collected_at=None,updated_at=None,
-            freshness='확인 필요',missing_information=['age'],explanation='')
-
-    def test_opt_in_client_and_settings(self):
-        seen=[]
-        def handler(request):
-            seen.append(request)
-            return httpx.Response(200,json={'choices':[{'message':{'content':'확인 필요'}}]})
-        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            model=LocalModel('http://localhost:9010/v1','test-model',client)
-            self.assertEqual(model.explain(self.recommendation()),'확인 필요')
-            self.assertEqual(seen[0].url.path,'/v1/chat/completions')
-            self.assertEqual(self.recommendation().status,'unknown')
-        built=build_model(Settings(model_provider='local',local_llm_base_url='http://localhost:9010',local_llm_model='name'))
-        self.assertIsInstance(built,LocalModel)
-        with self.assertRaises(ConfigurationError): LocalModel('http://name:password@localhost','model')
-
-    def test_failure_is_sanitized(self):
-        with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(500,text='secret-error'))) as client:
-            model=LocalModel('http://localhost:9010','model',client)
-            with self.assertRaises(ModelUnavailableError) as ctx: model.explain(self.recommendation())
-            self.assertNotIn('secret-error',str(ctx.exception))
 
 if __name__=='__main__': unittest.main()

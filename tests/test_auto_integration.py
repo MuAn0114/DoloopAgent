@@ -36,7 +36,9 @@ class AutoIntegrationTest(unittest.TestCase):
                 self.assertEqual(second['queue']['counts']['registered'],0)
                 with connect_db('VECTOR') as conn:
                     self.assertEqual(conn.execute('SELECT count(DISTINCT source_id) AS n FROM document_vectors WHERE source_id = ANY(%s)',(ids,)).fetchone()['n'],2)
-                recommendation = api.post('/database/recommend', json={'query': '지원 사업', 'profile': {'age': 25}})
+                with patch('app.llm_providers.providers.build_model') as model:
+                    model.return_value.explain.return_value = '공식 공고에서 확인이 필요합니다.'
+                    recommendation = api.post('/database/recommend', json={'query': '지원 사업', 'profile': {'age': 25}})
                 self.assertEqual(recommendation.status_code, 200)
                 found = [r for r in recommendation.json()['results'] if r['program']['source_id'] in ids]
                 self.assertTrue(found)

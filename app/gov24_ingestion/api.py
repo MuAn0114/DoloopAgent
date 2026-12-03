@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -27,7 +28,8 @@ class RecommendationProfile(BaseModel):
 class RealRecommendationRequest(BaseModel):
     query: str = Field(min_length=1, max_length=300)
     profile: RecommendationProfile = Field(default_factory=RecommendationProfile)
-    include_explanations: bool = False
+    # 이전 클라이언트가 명시적으로 외부 모델 호출을 거부한 경우 무시하지 않는다.
+    include_explanations: bool | None = None
 
 def create_ingestion_app(client=None, mode='live') -> FastAPI:
     # 서비스는 실제 API만 사용하며 테스트에서만 대체 클라이언트를 주입한다.
@@ -39,6 +41,11 @@ def create_ingestion_app(client=None, mode='live') -> FastAPI:
     runtime = CollectionRuntime(make_client, MemoryPreviewStore(), mode)
     app = FastAPI(title='공공서비스 수집 확인 (로컬 전용)')
     app.mount('/static', StaticFiles(directory=WEB_DIR), name='static')
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, _exc: RequestValidationError):
+        # 기본 검증 오류는 입력값을 되돌릴 수 있으므로 프로필 원문을 포함하지 않는다.
+        return JSONResponse(status_code=422, content={'message': '입력 형식과 길이를 확인하세요.'})
 
     def check_origin(request: Request):
         # 브라우저의 다른 사이트가 사용자의 수집 버튼을 대신 누르는 것을 막는다.
@@ -113,10 +120,12 @@ def create_ingestion_app(client=None, mode='live') -> FastAPI:
 
     @app.post('/database/recommend')
     def real_recommend(body: RealRecommendationRequest, request: Request):
-        """실제 검색 후보와 미검증 조건을 분리한다. 모델 호출은 선택 사항이다."""
+        """검색 근거를 외부 모델에 전달하며 자격 판정은 보류한다."""
         check_origin(request)
         if not body.query.strip() or any(len(interest) > 80 for interest in body.profile.interests):
             raise HTTPException(status_code=422, detail='검색어와 관심 분야 길이를 확인하세요.')
+        if body.include_explanations is False:
+            raise HTTPException(status_code=422, detail='모델 없이 검색하려면 /database/search를 사용하세요.')
         from app.errors import ConfigurationError, ModelUnavailableError
         from app.services.real_recommendation import NOTICE, make_recommendation_graph
 
@@ -125,23 +134,20 @@ def create_ingestion_app(client=None, mode='live') -> FastAPI:
                 # 검색 결과가 없을 때는 설정을 읽거나 모델을 호출하지 않는다.
                 from app.config import Settings
                 from app.llm_providers.providers import build_model
-                settings = Settings.from_env()
-                if settings.model_provider != 'local':
-                    raise ConfigurationError('웹 시험에서는 로컬 모델만 사용할 수 있습니다.')
-                return build_model(settings).explain(recommendation)
+                return build_model(Settings.from_env()).explain(recommendation)
         try:
             from app.storage.programs import ProgramStore
             from app.vector_search.embedding import get_embedder
             from app.vector_search.store import VectorStore
             graph = make_recommendation_graph(ProgramStore(), VectorStore(), get_embedder(), LazyModel())
             result = graph.invoke({'query': body.query.strip(), 'profile': body.profile.model_dump(),
-                                   'include_explanations': body.include_explanations})
+                                   'include_explanations': True})
             return {'source': 'vector_db_and_program_db', 'notice': NOTICE,
-                    'explanations_requested': body.include_explanations,
+                    'explanations_requested': True,
                     'message': None if result['results'] else '관련 검색 결과가 없습니다.',
                     'results': result['results'], 'skipped': result.get('skipped', 0)}
         except (ConfigurationError, ModelUnavailableError):
-            return JSONResponse(status_code=503, content={'message': '설명 모델 설정 또는 서버 연결을 확인하세요.', 'results': []})
+            return JSONResponse(status_code=503, content={'message': '외부 LLM API 설정 또는 연결에 실패했습니다. 관리자에게 설정과 서비스 상태 확인을 요청하세요.', 'results': []})
         except Exception:
             return JSONResponse(status_code=503, content={'message': '검색 DB 또는 임베딩 설정을 확인하세요.', 'results': []})
 

@@ -56,8 +56,9 @@ services:
       FASTEMBED_CACHE_PATH: /model-cache
       HF_HOME: /model-cache/huggingface
       MODEL_PROVIDER: ${MODEL_PROVIDER:-disabled}
-      LOCAL_LLM_BASE_URL: ${LOCAL_LLM_BASE_URL:-}
-      LOCAL_LLM_MODEL: ${LOCAL_LLM_MODEL:-}
+      OPENAI_API_URL: ${OPENAI_API_URL:-https://api.openai.com/v1/responses}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:

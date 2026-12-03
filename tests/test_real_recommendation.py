@@ -64,6 +64,15 @@ class RealRecommendationTest(unittest.TestCase):
         graph = make_recommendation_graph(FakePrograms([]), FakeVectors(), FakeEmbedder(), NoModel())
         self.assertEqual(graph.invoke({'query': '없음', 'profile': {}, 'include_explanations': True})['results'], [])
 
+    def test_missing_program_evidence_never_calls_model(self):
+        class NoModel:
+            def explain(self, _): raise AssertionError('근거가 없으면 모델 호출 불가')
+        row = prepare({'source_id':'A', 'title':'내용 없는 사업', 'origin':'csv'})
+        graph = make_recommendation_graph(*components(row), NoModel())
+        output = graph.invoke({'query':'주거', 'profile':{}, 'include_explanations':True})
+        self.assertEqual(output['results'][0]['llm_explanation_status'], 'insufficient_evidence')
+        self.assertEqual(output['results'][0]['eligibility']['status'], 'unknown')
+
     def test_model_draft_cannot_change_eligibility_or_receive_profile(self):
         class Model:
             def explain(self, rec):
@@ -93,7 +102,9 @@ class RealRecommendationTest(unittest.TestCase):
         programs, vectors, embedder = components(row)
         with patch('app.storage.programs.ProgramStore', return_value=programs), \
              patch('app.vector_search.store.VectorStore', return_value=vectors), \
-             patch('app.vector_search.embedding.get_embedder', return_value=embedder):
+             patch('app.vector_search.embedding.get_embedder', return_value=embedder), \
+             patch('app.llm_providers.providers.build_model') as model:
+            model.return_value.explain.return_value = '공식 공고를 확인하세요.'
             client = TestClient(create_ingestion_app())
             response = client.post('/database/recommend', json={'query': '주거', 'profile': {'age': 25, 'income_band': '비공개'}})
             self.assertEqual(response.status_code, 200)

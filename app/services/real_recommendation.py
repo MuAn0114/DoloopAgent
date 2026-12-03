@@ -61,11 +61,13 @@ def make_recommendation_graph(programs, vectors, embedder, model=None):
     def explain(state):
         results = []
         # 요청당 최대 3번만 모델을 호출한다. 조건 판정은 모델이 바꿀 수 없다.
-        for index, hit in enumerate(state['results']):
-            if index >= 3:
-                results.append(hit)
-                continue
+        for hit in state['results'][:3]:
             p = hit['program']
+            source_fields = p.get('source_fields') or {}
+            if not any((p.get('target_description'), p.get('benefit_description'), source_fields.get('selection_criteria'))):
+                results.append({**hit, 'llm_explanation_status': 'insufficient_evidence',
+                                'llm_explanation_notice': '공고의 지원 대상·내용·선정 기준이 부족해 추가 확인이 필요합니다.'})
+                continue
             reasons = [
                 Finding(field='support_target', status='unknown',
                         reason='지원 대상 원문: ' + (p.get('target_description') or '없음')[:2000]),

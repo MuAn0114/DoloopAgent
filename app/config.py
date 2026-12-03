@@ -11,8 +11,7 @@ class Settings:
     model_provider: str = 'disabled'
     openai_api_key: str = ''
     openai_model: str = ''
-    local_llm_base_url: str = ''
-    local_llm_model: str = ''
+    openai_api_url: str = 'https://api.openai.com/v1/responses'
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> 'Settings':
@@ -22,6 +21,5 @@ class Settings:
             model_provider=env.get('MODEL_PROVIDER', 'disabled').strip().lower(),
             openai_api_key=env.get('OPENAI_API_KEY', '').strip(),
             openai_model=env.get('OPENAI_MODEL', '').strip(),
-            local_llm_base_url=env.get('LOCAL_LLM_BASE_URL', '').strip(),
-            local_llm_model=env.get('LOCAL_LLM_MODEL', '').strip(),
+            openai_api_url=env.get('OPENAI_API_URL', 'https://api.openai.com/v1/responses').strip(),
         )

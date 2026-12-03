@@ -19,7 +19,7 @@ from app.storage.schema import initialize
 class FakeModel(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers.get('Content-Length', 0)))
-        raw=json.dumps({'choices':[{'message':{'content':'지원 대상은 공고 원문에서 확인해야 합니다.'}}]},ensure_ascii=False).encode()
+        raw=json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'지원 대상은 공고 원문에서 확인해야 합니다.'}]}]},ensure_ascii=False).encode()
         self.send_response(200);self.send_header('Content-Type','application/json')
         self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
     def log_message(self, *args): pass
@@ -44,9 +44,9 @@ class UiBrowserIntegration(unittest.TestCase):
         thread=threading.Thread(target=model.serve_forever,daemon=True);thread.start()
         port=unused_port()
         env=os.environ.copy()
-        env.update({'INGESTION_SAVE_DB':'true','MODEL_PROVIDER':'local',
-                    'LOCAL_LLM_BASE_URL':f'http://127.0.0.1:{model.server_port}/v1',
-                    'LOCAL_LLM_MODEL':'synthetic-test','WORKER_POLL_SECONDS':'1',
+        env.update({'INGESTION_SAVE_DB':'true','MODEL_PROVIDER':'external',
+                    'OPENAI_API_URL':f'http://127.0.0.1:{model.server_port}/v1/responses',
+                    'OPENAI_API_KEY':'test-key','OPENAI_MODEL':'synthetic-test','WORKER_POLL_SECONDS':'1',
                     'BROWSER_TEST_IDS':','.join(ids),'BROWSER_TEST_PORT':str(port)})
         server_code="""import os,uvicorn
 from app.gov24_ingestion.api import create_ingestion_app
@@ -64,13 +64,13 @@ uvicorn.run(create_ingestion_app(client,'live'),host='127.0.0.1',port=int(os.env
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage();
  await page.goto(process.env.TEST_URL,{waitUntil:'networkidle'});
+ await page.locator('.operations-details > summary').click();
  await page.click('#collect');
  await page.waitForFunction(()=>document.querySelector('#saved').textContent.includes('saved'),null,{timeout:12000});
  await page.waitForFunction(()=>document.querySelector('#jobs-message').textContent.includes('완료: 2'),null,{timeout:30000});
  await page.fill('#recommend-query','주거 지원');
- await page.check('#model-explanation');
- await page.locator('#recommend-form button').click();
- await page.waitForFunction(()=>document.querySelector('#recommend-results').textContent.includes('실험 모델 설명'),null,{timeout:30000});
+ await page.locator('#recommend-form button[type=submit]').click();
+ await page.waitForFunction(()=>document.querySelector('#recommend-results').textContent.includes('외부 LLM 설명'),null,{timeout:30000});
  if(!(await page.locator('#recommend-results').textContent()).includes('추가 확인')) throw Error('자격 확인 안내 누락');
  await browser.close();
 })().catch(e=>{console.error(e.message);process.exit(1)});

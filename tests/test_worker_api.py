@@ -1,4 +1,4 @@
-"""작업 상태 API와 로컬 모델 요청 흐름을 외부 서비스 없이 검증한다."""
+"""외부 네트워크 없이 큐와 RAG → 외부 API 연결을 검증한다."""
 import json
 import threading
 import unittest
@@ -10,14 +10,18 @@ from app.gov24_ingestion.api import create_ingestion_app
 from tests.test_real_recommendation import components, example
 
 
-class LocalModelServer(BaseHTTPRequestHandler):
+class FakeResponsesServer(BaseHTTPRequestHandler):
     requests = []
+    fail = False
     def do_POST(self):
         body = self.rfile.read(int(self.headers['Content-Length']))
-        self.__class__.requests.append(json.loads(body))
-        result = json.dumps({'choices': [{'message': {'content': '지원 대상은 공고 원문에서 확인해야 합니다.'}}]}, ensure_ascii=False).encode()
-        self.send_response(200); self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(result))); self.end_headers(); self.wfile.write(result)
+        self.__class__.requests.append((self.path, json.loads(body)))
+        result = json.dumps({'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':'지원 대상은 공고 원문에서 확인해야 합니다.'}]}]}, ensure_ascii=False).encode()
+        self.send_response(500 if self.fail else 200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(result)))
+        self.end_headers(); self.wfile.write(result)
     def log_message(self, *args): pass
 
 
@@ -33,57 +37,56 @@ class WorkerApiTest(unittest.TestCase):
             factory.return_value.retry_failed.return_value = False
             self.assertEqual(client.post('/jobs/5/retry').status_code, 409)
 
-    def test_web_local_model_call_with_test_server_and_no_profile(self):
-        LocalModelServer.requests=[]
-        server=ThreadingHTTPServer(('127.0.0.1',0), LocalModelServer)
+    def test_rag_external_http_and_failure_without_sensitive_data(self):
+        FakeResponsesServer.requests=[]; FakeResponsesServer.fail=False
+        server=ThreadingHTTPServer(('127.0.0.1',0), FakeResponsesServer)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         programs,vectors,embedder=components(example())
         try:
-            env={'MODEL_PROVIDER':'local','LOCAL_LLM_BASE_URL':f'http://127.0.0.1:{server.server_port}/v1',
-                 'LOCAL_LLM_MODEL':'synthetic-test'}
+            env={'MODEL_PROVIDER':'external','OPENAI_API_URL':f'http://127.0.0.1:{server.server_port}/v1/responses',
+                 'OPENAI_API_KEY':'test-key','OPENAI_MODEL':'synthetic-test'}
             with patch('app.storage.programs.ProgramStore', return_value=programs), \
                  patch('app.vector_search.store.VectorStore', return_value=vectors), \
                  patch('app.vector_search.embedding.get_embedder', return_value=embedder), \
                  patch.dict('os.environ', env):
                 client=TestClient(create_ingestion_app())
-                response=client.post('/database/recommend',json={'query':'주거','profile':{'age':25,'income_band':'비공개'},'include_explanations':True})
+                body={'query':'주거','profile':{'age':25,'income_band':'비공개'}}
+                invalid=client.post('/database/recommend',json={'query':'주거','profile':{'age':'개인정보테스트'}})
+                self.assertEqual(invalid.status_code,422)
+                self.assertNotIn('개인정보테스트',invalid.text)
+                denied=client.post('/database/recommend',json={**body,'include_explanations':False})
+                self.assertEqual(denied.status_code,422)
+                self.assertEqual(FakeResponsesServer.requests,[])
+                response=client.post('/database/recommend',json=body)
                 self.assertEqual(response.status_code,200)
                 result=response.json()['results'][0]
                 self.assertEqual(result['eligibility']['status'],'unknown')
                 self.assertEqual(result['llm_explanation_status'],'unverified')
                 self.assertIn('공고 원문',result['experimental_llm_explanation'])
-                facts=json.loads(LocalModelServer.requests[0]['messages'][1]['content'])
-                self.assertNotIn('age',facts)
-                self.assertNotIn('income_band',facts)
-                self.assertNotIn('비공개',str(facts))
+                path,payload=FakeResponsesServer.requests[0]
+                self.assertEqual(path,'/v1/responses')
+                facts=json.loads(payload['input'])
+                self.assertEqual(facts['title'],'가상 주거')
+                self.assertIn('기관 심사',str(facts))
+                self.assertNotIn('비공개',str(payload)); self.assertNotIn('25',str(payload))
+                FakeResponsesServer.fail=True
+                failure=client.post('/database/recommend',json=body)
+                self.assertEqual(failure.status_code,503)
+                self.assertEqual(failure.json()['results'],[])
+                self.assertNotIn('test-key',failure.text);self.assertNotIn('비공개',failure.text)
         finally:
+            FakeResponsesServer.fail=False
             server.shutdown();thread.join(timeout=5);server.server_close()
 
-    def test_external_mode_does_not_call_external_provider(self):
-        programs,vectors,embedder=components(example())
-        with patch('app.storage.programs.ProgramStore', return_value=programs), \
-             patch('app.vector_search.store.VectorStore', return_value=vectors), \
-             patch('app.vector_search.embedding.get_embedder', return_value=embedder), \
-             patch('app.llm_providers.providers.OpenAIModel') as external, \
-             patch.dict('os.environ', {'MODEL_PROVIDER':'external'}):
-            response=TestClient(create_ingestion_app()).post('/database/recommend', json={'query':'주거','include_explanations':True})
-            self.assertEqual(response.status_code,503)
-            external.assert_not_called()
-
-    def test_local_server_down_is_reported_without_fake_response(self):
-        server=ThreadingHTTPServer(('127.0.0.1',0), LocalModelServer)
-        port=server.server_port
-        server.server_close()
-        programs,vectors,embedder=components(example())
-        env={'MODEL_PROVIDER':'local','LOCAL_LLM_BASE_URL':f'http://127.0.0.1:{port}/v1',
-             'LOCAL_LLM_MODEL':'synthetic-test'}
-        with patch('app.storage.programs.ProgramStore', return_value=programs), \
-             patch('app.vector_search.store.VectorStore', return_value=vectors), \
-             patch('app.vector_search.embedding.get_embedder', return_value=embedder), patch.dict('os.environ',env):
-            response=TestClient(create_ingestion_app()).post('/database/recommend',json={'query':'주거','include_explanations':True})
-            self.assertEqual(response.status_code,503)
+    def test_empty_results_do_not_call_model(self):
+        from tests.test_two_db import FakePrograms, FakeVectors, FakeEmbedder
+        with patch('app.storage.programs.ProgramStore', return_value=FakePrograms([])), \
+             patch('app.vector_search.store.VectorStore', return_value=FakeVectors()), \
+             patch('app.vector_search.embedding.get_embedder', return_value=FakeEmbedder()), \
+             patch('app.llm_providers.providers.build_model') as build:
+            response=TestClient(create_ingestion_app()).post('/database/recommend',json={'query':'없음'})
+            self.assertEqual(response.status_code,200)
             self.assertEqual(response.json()['results'],[])
-            self.assertNotIn(str(port),response.text)
+            build.assert_not_called()
 
-if __name__ == '__main__':
-    unittest.main()
+if __name__ == '__main__': unittest.main()

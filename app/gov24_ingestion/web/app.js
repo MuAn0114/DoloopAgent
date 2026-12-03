@@ -75,7 +75,7 @@ function renderDb(container, rows) {
   for (const row of rows) {
     const program = row.program || row, article = document.createElement('article'), title = document.createElement('h3'), detail = document.createElement('p');
     title.textContent = program.title || '사업명 확인 필요';
-    detail.textContent = `기관: ${program.organization || '확인 필요'} · 데이터 경로: ${program.origin || '확인 필요'}${row.status ? ' · 조건: 추가 확인 필요' : ''}`;
+    detail.textContent = `${program.organization || '담당 기관 확인 필요'}${row.status ? ' · 자격 추가 확인 필요' : ''}`;
     article.append(title, detail);
     const dl = document.createElement('dl');
     field(dl, '지원 내용', program.benefit_description); field(dl, '지원 대상', program.target_description);
@@ -84,9 +84,10 @@ function renderDb(container, rows) {
     if (program.source_fields) field(dl, '선정 기준', program.source_fields.selection_criteria);
     if (row.eligibility) field(dl, '자격 비교', row.eligibility.reason);
     if (row.experimental_llm_explanation) {
-      field(dl, '실험 모델 설명 (검증 전)', row.experimental_llm_explanation);
+      field(dl, '외부 LLM 설명 (검증 전)', row.experimental_llm_explanation);
       field(dl, '모델 설명 안내', row.llm_explanation_notice);
     }
+    if (!row.experimental_llm_explanation && row.llm_explanation_notice) field(dl, '확인 필요', row.llm_explanation_notice);
     if (row.matched_text) field(dl, '검색된 문서', row.matched_text);
     article.append(dl);
     if (program.source_url) { try { const url = new URL(program.source_url); if (['http:', 'https:'].includes(url.protocol)) { const a = document.createElement('a'); a.href = url.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '출처 링크 열기'; article.append(a); } } catch (_) {} }
@@ -104,9 +105,13 @@ $('search-form').addEventListener('submit', async (event) => {
   finally { button.disabled = false; }
 });
 
+document.querySelectorAll('.query-chip').forEach((chip) => {
+  chip.addEventListener('click', () => { $('recommend-query').value = chip.dataset.query; $('recommend-query').focus(); });
+});
+
 $('recommend-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button');
+  const button = event.currentTarget.querySelector('button[type="submit"]');
   const interests = $('profile-interests').value.split(',').map(value => value.trim()).filter(Boolean);
   if (interests.length > 10 || interests.some(value => value.length > 80)) {
     $('recommend-message').textContent = '관심 분야는 항목당 80자 이내로 최대 10개까지 입력하세요.';
@@ -115,10 +120,10 @@ $('recommend-form').addEventListener('submit', async (event) => {
   const age = $('profile-age').value;
   const profile = {age: age === '' ? null : Number(age), region: $('profile-region').value.trim() || null,
     employment: $('profile-employment').value.trim() || null, interests};
-  button.disabled = true; $('recommend-message').textContent = '사업을 찾고 있습니다.';
+  button.disabled = true; $('recommend-results').replaceChildren(); $('recommend-message').textContent = '사업을 검색하고 외부 LLM 설명을 생성하고 있습니다.';
   try {
     const response = await fetch('/database/recommend', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({query: $('recommend-query').value, profile, include_explanations: $('model-explanation').checked})});
+      body: JSON.stringify({query: $('recommend-query').value, profile})});
     const data = await response.json();
     $('recommend-message').textContent = data.message || data.notice || '요청 결과를 확인하세요.';
     renderDb($('recommend-results'), data.results || []);

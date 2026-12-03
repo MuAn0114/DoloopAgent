@@ -18,7 +18,7 @@ class CollectionService:
         complete = all(result.complete for result in fetched.values()) and not rejected and not missing_linked_data
         return {
             'mode': self.mode, 'status': 'complete' if complete else 'partial',
-            'notice': '데모 미리보기이며 메모리 비교는 프로세스 종료 시 사라집니다. 서비스별 조건 누락·API 최신성을 별도 확인하세요.',
+            'notice': '제한된 페이지를 수집합니다. 메모리 비교는 재시작 시 초기화되며 서비스별 조건 누락·API 최신성을 별도 확인하세요.',
             'endpoints': {k: {'records': len(v.records), 'requests': v.requests, 'complete': v.complete} for k, v in fetched.items()},
             'rejected': rejected, 'results': results,
         }

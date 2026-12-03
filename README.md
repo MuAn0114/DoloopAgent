@@ -1,33 +1,34 @@
-# 정부·지자체 지원사업 수집 및 검색
+# 정부·지자체 지원사업 RAG 추천
 
-정부24 공공서비스를 수집해 두 PostgreSQL에 사업 원문과 검색 벡터를 저장하고, LangGraph와 선택적 로컬 LLM을 시험하는 개발용 프로젝트입니다. **신청 자격은 확정하지 않습니다.**
+정부24에서 수집한 사업을 PostgreSQL과 벡터 DB에 저장하고 LangGraph 검색 결과를 외부 LLM에 전달해 추천 설명을 생성하는 개발용 서비스입니다. **검색 결과는 지원사업 후보이며 신청 자격을 확정하지 않습니다.**
 
 ```text
-n8n 또는 웹 → 수집·정규화 API
-     → 지원사업 DB에 원문 + 문서 작업 큐를 한 트랜잭션으로 저장
-     → 별도 문서 Worker → CPU 임베딩 → 벡터 DB
-     → FastAPI + LangGraph 검색 → 선택적 로컬 LLM 설명 → 웹
+n8n 또는 웹 → 수집 API → 지원사업 DB + 문서 작업 큐
+                                ↓
+                         별도 Worker → 벡터 DB
+웹 → FastAPI → LangGraph → 벡터 검색 + 사업 원문 조회 → 외부 LLM API → 웹
 ```
 
-큐는 Redis가 아니라 지원사업 PostgreSQL의 테이블이며, 문서 Worker는 별도 컨테이너입니다. 같은 앱 이미지를 사용하지만 실행 명령이 다릅니다. 추가 학습된 로컬 LLM은 별도의 WSL 추론 서버로 시험하며 현재 프로젝트에 모델 파일은 포함하지 않습니다.
+큐는 지원사업 DB 안의 테이블이고 Worker는 별도 컨테이너입니다. 이 서비스의 외부 LLM 연결은 기존에 구현한 **OpenAI Responses API** 형식을 사용합니다. 모든 OpenAI 호환 Chat Completions 제공자가 같은 형식인 것은 아닙니다. 원본 검색과 설명 흐름은 [RAG·외부 API 사용법](docs/rag-recommendation.md)을 참고하세요.
 
-## 우선 읽기
+- 기존 `.env`, CSV, DB 볼륨, 학습 파일과 LoRA 어댑터를 보존하세요. `docker compose down -v`는 사용하지 않습니다.
+- 정부24 수집은 각 API에서 최대 2페이지, 페이지당 10건입니다. 모든 사업이나 변경사항의 수집을 보장하지 않으며 `partial`은 일부 수집입니다.
+- 외부 LLM은 검색된 공고 일부를 받습니다. 사용자 프로필은 전송하지 않으며 지역·취업 상태·관심 분야는 로컬 검색 힌트입니다. 나이는 현재 자격 판정에 사용하지 않습니다.
+- 생성 설명은 원문과 다를 수 있습니다. 자격은 `unknown`이며 공식 공고에서 확인해야 합니다.
+- `MODEL_PROVIDER=disabled` 기본값에서는 외부 모델이 호출되지 않습니다. 추천하려면 아래 문서대로 직접 설정해야 합니다. 검색 결과가 없으면 모델을 호출하지 않습니다.
+- 기존 n8n 워크플로가 활성화된 경우 컨테이너를 시작하면 기존 예약이 실행될 수 있습니다. [n8n 안내](n8n/README.md)에 따라 중복 여부를 먼저 확인하세요.
 
-[Worker·큐·WSL 모델 실행 방법](docs/worker-queue-local-llm.md)에 기존 DB 보존·백업, n8n 수동 실행, 상태 확인, Worker 복구, 사용자 WSL 어댑터 연결, 실행과 중지 명령이 있습니다. **기존 `.env`, DB 볼륨, n8n 데이터, 학습 모델을 지우지 마세요.** `docker compose down -v`는 사용하지 않습니다.
+## 실행 및 중지
 
-기존 n8n이 활성화되어 있으면 컨테이너가 실행되는 동안 예약이 계속 동작할 수 있으니 사용자가 직접 확인하세요. 변경된 워크플로는 비활성 상태로 제공되며 가져온 후 수동 테스트가 필요합니다. 이 프로젝트는 API별 최대 2페이지, 각 10건만 조회하므로 모든 정부·지자체 신규 공고를 보장하지 않습니다.
+상세 설정과 기존 데이터 보존 방법은 [실행 안내](docs/rag-recommendation.md)를 참고하세요.
 
-기존 CSV 가져오기는 사업 DB의 같은 ID를 CSV 값으로 갱신할 수 있고, 자동으로 큐에 등록하지 않습니다. 최신성·DB 백업을 확인하세요. 사용자 요청으로 일부 사업을 큐에 넣는 방법은 위 문서에 있습니다. 기존 `python -m app.storage.cli index --limit 20`은 이제 Worker 큐 등록 명령입니다.
+```bash
+docker compose --profile automation up -d --build program-db vector-db ingestion document-worker
+docker compose --profile automation ps
+docker compose --profile automation stop
+```
 
-- 웹/API `http://localhost:3000`: Compose 수집·검색 웹 (LLM 기본 비활성)
-- 웹/API `http://localhost:3001`: 사용자 WSL에서 별도로 띄운 로컬 모델 테스트 앱 예시
-- n8n `http://localhost:5678`: 사용자가 수동 실행·활성화
-- `GET /jobs/status`: 지원사업 DB에 영속된 작업 요약. 수집 최근 결과는 별개 메모리임
-- `POST /database/recommend`: 관련 사업 검색과 판정 보류; 선택 시 로컬 모델 초안
-
-`/database/search` 및 기존 웹도 유지됩니다. 웹 모델 테스트는 `MODEL_PROVIDER=local`일 때만 호출하며, 결과는 검증 전 초안입니다. 입력 프로필을 저장하지 않지만 공고 일부가 설정된 모델 서버로 전송됩니다. 모델이 신청 자격을 확정하지 않도록 안내와 일부 문구 차단을 적용해도 완전한 사실 검증이 되지 않습니다. age·region 등 실제 조건 판정은 미구현입니다.
-
-[검색과 원문 구조](docs/rag-recommendation.md), [두 DB](docs/two-databases.md), [n8n](n8n/README.md), [모델 학습](training/README.md)을 참고하세요. 실제 API 인증 호출, 사용자 WSL의 RTX 4080·LoRA 서버, n8n 실행과 실제 클라우드/Kubernetes 배포는 이 작업 환경에서 검증하지 않았습니다.
+웹은 `http://localhost:3000`, n8n은 `http://localhost:5678`입니다. `docker compose stop`은 DB 볼륨을 삭제하지 않습니다.
 
 ## 테스트
 
@@ -35,4 +36,6 @@ n8n 또는 웹 → 수집·정규화 API
 python -m unittest discover -s tests -v
 ```
 
-기본 테스트는 외부 API나 DB 없이 실행되며 테스트용 가상 입력만 사용합니다. 별도 테스트 DB 두 개와 임베딩 캐시가 있으면 `RUN_DB_INTEGRATION=1 RUN_REAL_EMBEDDING=1`로 통합 테스트를 활성화할 수 있습니다. 테스트 DB는 실제 사용자 DB와 분리해야 합니다.
+기본 테스트는 외부 API와 DB를 호출하지 않습니다. 선택적 통합 테스트는 반드시 별도 테스트 DB 두 개를 사용하세요. 실제 정부24, 외부 LLM, 사용자의 Docker·n8n 운영 환경은 별도 확인이 필요합니다.
+
+[아키텍처 그림](docs/benefits-ai-architecture-rag-external.drawio) · [두 DB와 작업 복구](docs/two-databases.md) · [수집·Worker 상세](docs/worker-queue-local-llm.md) · [학습 자료 보존](training/README.md)
