@@ -6,14 +6,13 @@ from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app.gov24_ingestion.api import create_ingestion_app
-from app.vector_search.indexer import index_selected
 from tests.support import FakePageClient
 
 class AutoIngestionTest(unittest.TestCase):
     def run_collection(self, program_store):
         with patch.dict('os.environ', {'INGESTION_SAVE_DB':'true'}), \
              patch('app.storage.programs.ProgramStore', return_value=program_store), \
-             patch('app.vector_search.indexer.index_selected', side_effect=AssertionError('수집 API가 임베딩하면 안 됨')):
+             patch('app.vector_search.embedding.get_embedder', side_effect=AssertionError('수집 API가 임베딩하면 안 됨')):
             return TestClient(create_ingestion_app(FakePageClient(), 'live')).post('/ingestion/n8n').json()
 
     def test_collection_saves_and_registers_jobs_without_direct_embedding(self):
@@ -54,26 +53,6 @@ class AutoIngestionTest(unittest.TestCase):
         result = self.run_collection(programs)
         self.assertEqual(result['database']['status'], 'saved')
         self.assertTrue(programs.preserve_missing)  # 실제 병합은 DB 트랜잭션 안에서 검증한다.
-
-    def test_changed_hash_and_missing_ids(self):
-        class Programs:
-            def get_many(self, ids):
-                return {'A':{'source_id':'A','content_hash':'same','title':'A'},
-                        'B':{'source_id':'B','content_hash':'changed','title':'B'}}
-        class Vectors:
-            def current_hash(self, sid, model): return 'same'
-            def replace(self, sid, model, hash_, chunks, vectors): self.saved=sid
-        class Embeddings:
-            def chunks(self, text): return [text]
-            def embed(self, chunks): return [[1.0] * 384]
-        vectors=Vectors()
-        result=index_selected(['A','B','C','B'], Embeddings(), Programs(), vectors)
-        self.assertEqual((result['unchanged'],result['indexed'],result['missing']), (1,1,1))
-        self.assertEqual(vectors.saved,'B')
-
-    def test_no_records_does_not_initialize_model(self):
-        with patch('app.vector_search.indexer.get_embedder', side_effect=AssertionError('모델을 호출하면 안 됨')):
-            self.assertEqual(index_selected([])['indexed'],0)
 
     def test_workflow_code_checks_failures(self):
         import shutil

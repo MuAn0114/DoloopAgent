@@ -81,9 +81,3 @@ class ProgramStore:
         with connect_db('PROGRAM') as conn:
             rows = conn.execute('SELECT * FROM programs WHERE source_id = ANY(%s)', (ids,)).fetchall()
         return {row['source_id']: row for row in rows}
-
-    def iter_all(self, limit=None):
-        with connect_db('PROGRAM') as conn:
-            with conn.cursor(name='program_scan') as cur:
-                cur.execute('SELECT * FROM programs ORDER BY source_id' + (' LIMIT %s' if limit else ''), (limit,) if limit else ())
-                yield from cur

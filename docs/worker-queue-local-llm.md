@@ -1,4 +1,4 @@
-# 문서 Worker·작업 큐·로컬 모델 실행 안내
+# 문서 Worker와 작업 큐 안내
 
 이 기능은 **로컬 개발·학습용**이다. 실제 자격 판정·전체 공고 수집·서비스 공개용 인증은 구현하지 않았다. 이 작업 환경에서는 사용자의 WSL GPU와 학습된 어댑터에 접근할 수 없어 실제 LLM 및 Docker Desktop 연결을 검증하지 못했다.
 
@@ -43,7 +43,6 @@ Redis를 별도로 두는 방법도 검토했다. 지금은 이미 사용하는 
 - `app/gov24_ingestion/api.py`, `web/`: 큐 상태와 재시도, 검색·LLM 테스트 화면
 - `app/services/real_recommendation.py`, `app/llm_providers/providers.py`: 검색·검증 전 LLM 설명
 - `n8n/workflows/gov24_collection_preview.json`: 비활성 수집·큐 등록 워크플로
-- `training/configs/qwen25_local_continued_api.yaml`: 사용자의 추가 학습 LoRA용 WSL API 설정
 
 ## WSL 적용과 DB 보존
 
