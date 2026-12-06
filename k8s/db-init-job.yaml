@@ -1,0 +1,17 @@
+# DB 스키마 초기화. compose에서는 수집 서비스가 시작 전에 실행하던 일을 배포 전에 한 번만 실행한다.
+# 재실행: kubectl delete job db-init --ignore-not-found && kubectl apply -f k8s/db-init-job.yaml
+# (kustomize 밖에 두어서 이미지 주소는 직접 적는다)
+apiVersion: batch/v1
+kind: Job
+metadata: {name: db-init}
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: init
+          image: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-collector:latest
+          command: [python, -m, app.common.db.cli, init]
+          envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]

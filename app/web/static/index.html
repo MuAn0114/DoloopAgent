@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>Doloop — 내게 맞는 지원사업 찾기</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 바로가기</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#/" aria-label="Doloop 홈">Doloop<span class="brand-dot">.</span></a>
+      <nav class="main-nav" aria-label="주요 메뉴">
+        <a href="#/" data-nav="home">홈</a>
+        <a href="#/search" data-nav="search">지원사업 찾기</a>
+        <a href="#/admin" data-nav="admin">수집 현황</a>
+      </nav>
+      <div class="auth-nav" data-guest>
+        <a class="button ghost small" href="#/login">로그인</a>
+        <a class="button primary small" href="#/signup">회원가입</a>
+      </div>
+      <div class="auth-nav" data-member hidden>
+        <a class="button ghost small" href="#/me"><span class="avatar" aria-hidden="true" data-avatar></span><span data-user-email class="nav-email"></span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 홈 -->
+    <section data-view="home" aria-labelledby="home-title">
+      <div class="hero">
+        <div class="wrap hero-inner">
+          <div class="hero-copy">
+            <p class="eyebrow">정부24 공공서비스 10,000+건 기반</p>
+            <h1 id="home-title" tabindex="-1">받을 수 있는 지원,<br><em>놓치지 마세요.</em></h1>
+            <p class="lede">필요한 도움을 한 문장으로 적어 주세요. 관련 사업과 확인할 조건을 공고 원문과 함께 찾아드려요.</p>
+            <form class="hero-search" id="hero-search" role="search">
+              <label class="sr-only" for="hero-query">어떤 지원을 찾고 있나요?</label>
+              <input id="hero-query" type="search" maxlength="300" required placeholder="예: 서울 사는 청년 월세 지원" autocomplete="off">
+              <button class="button primary" type="submit">찾아보기</button>
+            </form>
+            <div class="suggestions" aria-label="검색어 예시">
+              <button class="query-chip" type="button" data-query="청년 취업 지원">청년 취업</button>
+              <button class="query-chip" type="button" data-query="청년 월세 주거 지원">월세 지원</button>
+              <button class="query-chip" type="button" data-query="출산 육아 지원금">출산·육아</button>
+              <button class="query-chip" type="button" data-query="소상공인 창업 자금">창업 자금</button>
+            </div>
+          </div>
+          <aside class="my-card" aria-label="내 조건">
+            <div data-guest>
+              <p class="card-kicker">내 조건 저장</p>
+              <h2 class="card-title">한 번 입력하면,<br>매번 맞춰서 찾아드려요.</h2>
+              <p class="muted">나이·지역·상태·관심 분야를 저장하면 검색할 때 자동으로 적용되고 홈에서 맞춤 사업을 보여드려요.</p>
+              <div class="card-actions"><a class="button primary" href="#/signup">무료로 시작하기</a><a class="text-link" href="#/login">이미 계정이 있어요</a></div>
+            </div>
+            <div data-member hidden>
+              <p class="card-kicker">내 검색 기본값</p>
+              <h2 class="card-title" data-greeting></h2>
+              <ul class="tag-list" data-profile-summary></ul>
+              <div class="card-actions"><a class="button ghost" href="#/me">조건 수정</a><a class="text-link" href="#/search">내 조건으로 찾기 →</a></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <div class="wrap home-sections">
+        <section class="home-block" data-member hidden aria-labelledby="for-you-title">
+          <div class="block-head"><div><p class="card-kicker">FOR YOU</p><h2 id="for-you-title">내 조건과 관련 있는 사업</h2></div><a class="text-link" href="#/search">더 찾아보기 →</a></div>
+          <p class="muted small" id="for-you-message" aria-live="polite"></p>
+          <div class="compact-grid" id="for-you-results"></div>
+        </section>
+
+        <section class="home-block" aria-labelledby="fields-title">
+          <div class="block-head"><div><p class="card-kicker">BY FIELD</p><h2 id="fields-title">분야별로 찾기</h2></div></div>
+          <div class="field-tiles" id="field-tiles"></div>
+        </section>
+
+        <section class="home-block" aria-labelledby="closing-title">
+          <div class="block-head"><div><p class="card-kicker">CLOSING SOON</p><h2 id="closing-title">마감이 다가오는 사업</h2></div></div>
+          <p class="muted small" id="closing-message" aria-live="polite"></p>
+          <ol class="deadline-list" id="closing-results"></ol>
+        </section>
+
+        <section class="home-block how" aria-labelledby="how-title">
+          <h2 id="how-title" class="sr-only">이용 방법</h2>
+          <ol class="steps">
+            <li><span class="step-no">01</span><strong>상황을 알려주세요</strong><p>찾는 지원과 내 조건을 입력하거나 저장해 두세요.</p></li>
+            <li><span class="step-no">02</span><strong>관련 사업을 찾아요</strong><p>수집된 정부24 공공서비스에서 의미가 가까운 사업을 찾아요.</p></li>
+            <li><span class="step-no">03</span><strong>원문으로 확인해요</strong><p>추천 이유와 확인할 조건을 보고, 공식 공고에서 신청하세요.</p></li>
+          </ol>
+        </section>
+      </div>
+    </section>
+
+    <!-- 검색 -->
+    <section data-view="search" hidden aria-labelledby="search-title">
+      <div class="wrap page">
+        <div class="page-head"><p class="card-kicker">SEARCH</p><h1 id="search-title" tabindex="-1">지원사업 찾기</h1><p class="muted">검색어와 조건으로 관련 사업을 찾고, AI가 확인할 점을 정리해 드려요.</p></div>
+        <div class="search-layout">
+          <form id="recommend-form" class="panel form-panel">
+            <label class="field"><span>어떤 지원을 찾고 있나요? <b class="req">필수</b></span><input id="recommend-query" name="query" type="search" maxlength="300" required placeholder="예: 청년을 위한 취업 지원"></label>
+            <p class="notice" id="profile-applied" hidden>저장된 내 조건을 불러왔어요. 여기서 바꾼 값은 이번 검색에만 쓰여요.</p>
+            <div data-profile-fields></div>
+            <p class="muted small">지역·상태·관심 분야는 검색 힌트로만 쓰여요. 신청 자격은 판정하지 않아요.</p>
+            <button class="button primary block" type="submit">지원사업 추천받기</button>
+            <p class="muted small">검색된 공고 일부는 설명 생성을 위해 외부 AI에 전달돼요. 입력한 조건은 함께 보내지 않아요.</p>
+          </form>
+          <div class="search-output">
+            <div class="output-head"><h2 id="results-title">검색 결과</h2></div>
+            <p id="recommend-message" class="result-message" aria-live="polite">검색어를 입력하거나 분야를 골라 보세요.</p>
+            <div id="recommend-results" class="program-results"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 로그인 -->
+    <section data-view="login" hidden aria-labelledby="login-title">
+      <div class="wrap auth-page">
+        <form class="panel auth-card" id="login-form" novalidate>
+          <p class="card-kicker">LOG IN</p>
+          <h1 id="login-title" tabindex="-1">다시 오셨네요</h1>
+          <p class="muted">저장한 조건으로 바로 찾아볼게요.</p>
+          <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+          <label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>
+          <p class="form-error" role="alert"></p>
+          <button class="button primary block" type="submit">로그인</button>
+          <p class="auth-switch">처음이신가요? <a href="#/signup">회원가입</a></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- 회원가입 -->
+    <section data-view="signup" hidden aria-labelledby="signup-title">
+      <div class="wrap auth-page">
+        <form class="panel auth-card" id="signup-form" novalidate>
+          <p class="card-kicker">SIGN UP</p>
+          <h1 id="signup-title" tabindex="-1">계정 만들기</h1>
+          <p class="muted">가입 후 검색 기본값을 저장할 수 있어요.</p>
+          <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+          <label class="field"><span>비밀번호 <small>8자 이상</small></span><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+          <label class="field"><span>비밀번호 확인</span><input name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+          <p class="form-error" role="alert"></p>
+          <button class="button primary block" type="submit">가입하기</button>
+          <p class="auth-switch">이미 계정이 있나요? <a href="#/login">로그인</a></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- 온보딩 -->
+    <section data-view="onboarding" hidden aria-labelledby="onboarding-title">
+      <div class="wrap auth-page">
+        <form class="panel auth-card wide" id="onboarding-form">
+          <p class="card-kicker">STEP 2 / 2 · 검색 기본값</p>
+          <h1 id="onboarding-title" tabindex="-1">어떤 상황이신가요?</h1>
+          <p class="muted">입력한 값은 검색할 때 자동으로 채워져요. 모두 선택 사항이고 언제든 바꿀 수 있어요.</p>
+          <div data-profile-fields></div>
+          <p class="form-error" role="alert"></p>
+          <div class="card-actions"><button class="button primary" type="submit">저장하고 시작하기</button><a class="text-link" href="#/">나중에 할게요</a></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 마이페이지 -->
+    <section data-view="me" hidden aria-labelledby="me-title">
+      <div class="wrap page narrow">
+        <div class="page-head"><p class="card-kicker">MY PAGE</p><h1 id="me-title" tabindex="-1">마이페이지</h1><p class="muted" data-user-email></p></div>
+        <form class="panel" id="me-form">
+          <h2 class="panel-title">검색 기본값</h2>
+          <p class="muted small">지원사업을 찾을 때 자동으로 채워지는 값이에요.</p>
+          <div data-profile-fields></div>
+          <p class="form-error" role="alert"></p>
+          <p class="form-ok" aria-live="polite"></p>
+          <button class="button primary" type="submit">저장</button>
+        </form>
+        <div class="panel logout-panel"><div><h2 class="panel-title">로그아웃</h2><p class="muted small">이 기기에서 로그아웃해요.</p></div><button class="button ghost" type="button" id="logout">로그아웃</button></div>
+      </div>
+    </section>
+
+    <!-- 운영: 수집 및 검색 현황 -->
+    <section data-view="admin" hidden aria-labelledby="admin-title">
+      <div class="wrap page">
+        <div class="page-head"><p class="card-kicker">OPERATIONS</p><h1 id="admin-title" tabindex="-1">수집 및 검색 현황</h1><p class="muted">정부24 수집 상태와 문서 처리 현황을 확인할 수 있어요.</p></div>
+        <div class="ops-grid">
+          <section class="panel"><div class="section-title"><div><span class="card-kicker">COLLECTION</span><h3>공공서비스 수집 확인</h3></div><span id="status" class="badge">확인 중</span></div><p class="muted small">직접 수집은 n8n을 거치지 않으며 API별로 전체(페이지당 100건, 최대 200페이지)를 조회해요. 몇 분 걸릴 수 있어요. 저장된 사업은 문서 처리 큐에 등록됩니다.</p><div class="actions"><button id="refresh" class="button ghost" type="button">최근 결과 새로고침</button><button id="collect" class="button primary" type="button">직접 수집 테스트</button></div><div aria-live="polite" class="status-details"><p id="message"></p><p id="origin"></p><p id="time"></p><p id="details"></p><p id="saved"></p></div></section>
+          <section class="panel"><div class="section-title"><div><span class="card-kicker">DOCUMENT PROCESSING</span><h3>문서 처리 작업 상태</h3></div><button id="refresh-jobs" class="button ghost small" type="button">새로고침</button></div><p class="muted small">완료는 벡터 저장을 확인한 작업이며, 오래된 작업은 건너뜁니다.</p><p id="jobs-message" class="muted small" aria-live="polite">확인 중</p><p id="workers-message" class="muted small"></p><div id="jobs-results" class="job-results"></div></section>
+          <section class="panel"><div class="section-title"><div><span class="card-kicker">LATEST COLLECTION</span><h3>최근 수집된 사업</h3></div><span id="count" class="badge"></span></div><div id="results" class="program-results"></div></section>
+          <section class="panel"><div class="section-title"><div><span class="card-kicker">DATABASE</span><h3>지원사업 DB</h3></div><button id="load-db" class="button ghost small" type="button">저장된 사업 확인</button></div><p id="db-message" class="muted small">최근 수집 결과와 별개로 저장된 사업입니다.</p><div id="db-results" class="program-results"></div></section>
+          <section class="panel"><div class="section-title"><div><span class="card-kicker">SEARCH</span><h3>벡터 검색 테스트</h3></div></div><p class="muted small">검색 결과는 관련도이며 신청 자격을 확정하지 않습니다. 먼저 임베딩 생성이 필요합니다.</p><form id="search-form" class="inline-form"><label class="sr-only" for="query">검색어</label><input id="query" type="text" maxlength="300" required placeholder="예: 청년 주거 지원"><button class="button primary">검색</button></form><p id="search-message" class="muted small" aria-live="polite"></p><div id="search-results" class="program-results"></div></section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="wrap footer-inner"><div><span class="brand">Doloop<span class="brand-dot">.</span></span><p>필요한 지원이 필요한 사람에게 닿을 수 있도록.</p></div><p>정부24 공공서비스 정보를 바탕으로 안내합니다. 신청 자격과 최신 내용은 반드시 공식 공고에서 확인해 주세요. AI 설명은 참고용이에요.</p></div></footer>
+
+  <template id="profile-template">
+    <div class="field-grid">
+      <label class="field"><span>나이</span><input name="age" type="number" min="0" max="120" inputmode="numeric" placeholder="예: 27"></label>
+      <label class="field"><span>거주 지역</span><select name="region"><option value="">선택 안 함</option></select></label>
+      <label class="field span-2"><span>현재 상태</span><select name="employment"><option value="">선택 안 함</option></select></label>
+      <label class="field span-2"><span>소득 구간</span><select name="income_band"><option value="">선택 안 함</option></select></label>
+    </div>
+    <fieldset class="chip-field"><legend>관심 분야 <small>여러 개 선택할 수 있어요</small></legend><div class="chip-group" data-interests></div></fieldset>
+  </template>
+</body>
+</html>

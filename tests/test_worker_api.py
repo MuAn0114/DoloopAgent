@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 
-from app.gov24_ingestion.api import create_ingestion_app
+from app.web.api import create_app as gateway_app
+from app.rag.api import create_app as rag_app
 from tests.test_real_recommendation import components, example
 
 
@@ -27,15 +28,24 @@ class FakeResponsesServer(BaseHTTPRequestHandler):
 
 class WorkerApiTest(unittest.TestCase):
     def test_queue_status_and_retry(self):
-        with patch('app.job_queue.store.JobQueue') as factory:
+        with patch('app.common.jobs.JobQueue') as factory:
             factory.return_value.summary.return_value = {'counts': {'pending':1}, 'recent_jobs':[], 'workers':[]}
             factory.return_value.retry_failed.return_value = True
-            client = TestClient(create_ingestion_app())
+            client = TestClient(gateway_app())
             self.assertEqual(client.get('/jobs/status').json()['counts']['pending'], 1)
             self.assertEqual(client.post('/jobs/5/retry').json()['status'], 'queued')
             self.assertEqual(client.post('/jobs/5/retry', headers={'Origin':'https://other.example'}).status_code, 403)
             factory.return_value.retry_failed.return_value = False
             self.assertEqual(client.post('/jobs/5/retry').status_code, 409)
+
+    def test_redis_outage_is_shown_without_leaking_connection_details(self):
+        with patch('app.common.jobs.JobQueue') as factory, \
+             patch('app.common.redis_queue.connect_redis', side_effect=RuntimeError('TEST_SECRET')), \
+             patch.dict('os.environ', {'QUEUE_TRANSPORT':'redis'}):
+            factory.return_value.summary.return_value = {'counts': {'pending':1}, 'recent_jobs':[], 'workers':[]}
+            response=TestClient(gateway_app()).get('/jobs/status')
+            self.assertEqual(response.json()['delivery']['status'],'unavailable')
+            self.assertNotIn('TEST_SECRET',response.text)
 
     def test_rag_external_http_and_failure_without_sensitive_data(self):
         FakeResponsesServer.requests=[]; FakeResponsesServer.fail=False
@@ -45,11 +55,11 @@ class WorkerApiTest(unittest.TestCase):
         try:
             env={'MODEL_PROVIDER':'external','OPENAI_API_URL':f'http://127.0.0.1:{server.server_port}/v1/responses',
                  'OPENAI_API_KEY':'test-key','OPENAI_MODEL':'synthetic-test'}
-            with patch('app.storage.programs.ProgramStore', return_value=programs), \
-                 patch('app.vector_search.store.VectorStore', return_value=vectors), \
-                 patch('app.vector_search.embedding.get_embedder', return_value=embedder), \
+            with patch('app.common.db.programs.ProgramStore', return_value=programs), \
+                 patch('app.common.vectors.store.VectorStore', return_value=vectors), \
+                 patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
                  patch.dict('os.environ', env):
-                client=TestClient(create_ingestion_app())
+                client=TestClient(rag_app())
                 body={'query':'주거','profile':{'age':25,'income_band':'비공개'}}
                 invalid=client.post('/database/recommend',json={'query':'주거','profile':{'age':'개인정보테스트'}})
                 self.assertEqual(invalid.status_code,422)
@@ -80,11 +90,11 @@ class WorkerApiTest(unittest.TestCase):
 
     def test_empty_results_do_not_call_model(self):
         from tests.test_two_db import FakePrograms, FakeVectors, FakeEmbedder
-        with patch('app.storage.programs.ProgramStore', return_value=FakePrograms([])), \
-             patch('app.vector_search.store.VectorStore', return_value=FakeVectors()), \
-             patch('app.vector_search.embedding.get_embedder', return_value=FakeEmbedder()), \
-             patch('app.llm_providers.providers.build_model') as build:
-            response=TestClient(create_ingestion_app()).post('/database/recommend',json={'query':'없음'})
+        with patch('app.common.db.programs.ProgramStore', return_value=FakePrograms([])), \
+             patch('app.common.vectors.store.VectorStore', return_value=FakeVectors()), \
+             patch('app.common.vectors.embedding.get_embedder', return_value=FakeEmbedder()), \
+             patch('app.rag.llm.build_model') as build:
+            response=TestClient(rag_app()).post('/database/recommend',json={'query':'없음'})
             self.assertEqual(response.status_code,200)
             self.assertEqual(response.json()['results'],[])
             build.assert_not_called()

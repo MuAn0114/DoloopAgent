@@ -1,0 +1,58 @@
+"""회원 저장소와 메인화면 조회 SQL을 실제 테스트 DB에서 검증한다."""
+import os
+import unittest
+import uuid
+from datetime import date
+
+
+@unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1', '별도 테스트 DB가 필요합니다')
+class AccountsDbTest(unittest.TestCase):
+    def setUp(self):
+        from app.common.db.schema import initialize
+        initialize()
+        self.tag = uuid.uuid4().hex[:8]
+
+    def tearDown(self):
+        from app.common.db.connection import connect_db
+        with connect_db('PROGRAM') as conn:
+            conn.execute('DELETE FROM users WHERE email LIKE %s', (f'%{self.tag}%',))
+            conn.execute('DELETE FROM programs WHERE source_id LIKE %s', (f'IT-{self.tag}-%',))
+
+    def test_user_session_profile_roundtrip(self):
+        from app.common.db.users import UserStore
+        store, email = UserStore(), f'it-{self.tag}@example.com'
+        uid = store.create(email, 'hash')
+        self.assertIsNotNone(uid)
+        self.assertIsNone(store.create(email, 'hash'))
+        self.assertEqual(store.find_by_email(email)['id'], uid)
+        store.create_session(uid, f'tok-{self.tag}', 14)
+        self.assertEqual(store.user_for_session(f'tok-{self.tag}')['email'], email)
+        self.assertIsNone(store.get_profile(uid))
+        profile = {'age': 30, 'region': '부산', 'employment': '재직자', 'income_band': None, 'interests': ['보건·의료']}
+        store.save_profile(uid, profile)
+        store.save_profile(uid, {**profile, 'age': 31})
+        self.assertEqual(store.get_profile(uid), {**profile, 'age': 31})
+        store.delete_session(f'tok-{self.tag}')
+        self.assertIsNone(store.user_for_session(f'tok-{self.tag}'))
+
+    def test_expired_session_is_rejected(self):
+        from app.common.db.users import UserStore
+        store = UserStore(); uid = store.create(f'exp-{self.tag}@example.com', 'hash')
+        store.create_session(uid, f'old-{self.tag}', -1)
+        self.assertIsNone(store.user_for_session(f'old-{self.tag}'))
+
+    def test_by_field_and_closing_soon(self):
+        from app.common.db.programs import ProgramStore
+        store = ProgramStore()
+        def rec(n, period, field):
+            return {'source_id': f'IT-{self.tag}-{n}', 'title': f'테스트 {n}', 'origin': 'test', 'application_period': period,
+                    'source_fields': {'service_field': field}}
+        store.upsert_many([rec(1, '2099.01.01 ~ 2099.03.31', f'분야{self.tag}'), rec(2, '2099. 2. 1. ~ 2. 10.', f'분야{self.tag}'),
+                           rec(3, '2000.01.01 ~ 2000.02.01', '기타'), rec(4, '2099.01.01 ~ 예산 소진 시', '기타')])
+        self.assertEqual({r['source_id'] for r in store.by_field(f'분야{self.tag}', 10)}, {f'IT-{self.tag}-1', f'IT-{self.tag}-2'})
+        mine = [r for r in store.closing_soon(date(2098, 12, 1), 1000) if r['source_id'].startswith(f'IT-{self.tag}')]
+        self.assertEqual([(r['source_id'], r['deadline']) for r in mine],
+                         [(f'IT-{self.tag}-2', '2099-02-10'), (f'IT-{self.tag}-1', '2099-03-31')])
+
+
+if __name__ == '__main__': unittest.main()

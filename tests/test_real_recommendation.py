@@ -3,11 +3,11 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from app.gov24_ingestion.api import create_ingestion_app
-from app.storage.csv_import import make_records
-from app.storage.programs import prepare
-from app.vector_search.indexer import document_text
-from app.services.real_recommendation import make_recommendation_graph
+from app.rag.api import create_app as create_ingestion_app
+from app.common.db.csv_import import make_records
+from app.common.db.programs import prepare
+from app.common.vectors.indexer import document_text
+from app.rag.recommend_graph import make_recommendation_graph
 from tests.test_two_db import FakeEmbedder, FakePrograms, FakeVectors
 
 
@@ -38,7 +38,7 @@ class RealRecommendationTest(unittest.TestCase):
         self.assertEqual(row['content_hash'], changed_url['content_hash'])
 
     def test_api_normalization_keeps_documented_fields_and_prefers_detail(self):
-        from app.gov24_ingestion.normalize import normalize
+        from app.collector.normalize import normalize
         listed = [{'서비스ID': 'A', '서비스명': '가상', '서비스목적요약': '목적', '신청방법': '목록 방법'}]
         details = [{'서비스ID': 'A', '선정기준': '상세 기준', '신청방법': '상세 방법'}]
         programs, rejected = normalize(listed, details, [])
@@ -75,8 +75,8 @@ class RealRecommendationTest(unittest.TestCase):
 
     def test_model_draft_cannot_change_eligibility_or_receive_profile(self):
         class Model:
-            def explain(self, rec):
-                self.value = rec.model_dump()
+            def explain(self, facts):
+                self.value = facts
                 return '신청 가능합니다'  # 위험한 문장도 검증 전 초안으로 분리
         model = Model()
         graph = make_recommendation_graph(*components(example()), model)
@@ -90,7 +90,7 @@ class RealRecommendationTest(unittest.TestCase):
         self.assertNotIn('25', str(model.value))
 
     def test_guard_blocks_known_contradiction_and_allows_noncommittal_draft(self):
-        from app.services.explanation_guard import guard_explanation
+        from app.rag.explanation_guard import guard_explanation
         program = {'target_description': '시청각 장애인 및 일반인'}
         risky = '공식 공고에서 신청 대상 여부에 대한 정보가 제공되지 않았습니다.'
         self.assertEqual(guard_explanation(risky, program)['status'], 'blocked')
@@ -100,10 +100,10 @@ class RealRecommendationTest(unittest.TestCase):
     def test_fastapi_calls_real_graph_without_echoing_profile(self):
         row = example()
         programs, vectors, embedder = components(row)
-        with patch('app.storage.programs.ProgramStore', return_value=programs), \
-             patch('app.vector_search.store.VectorStore', return_value=vectors), \
-             patch('app.vector_search.embedding.get_embedder', return_value=embedder), \
-             patch('app.llm_providers.providers.build_model') as model:
+        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
+             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+             patch('app.rag.llm.build_model') as model:
             model.return_value.explain.return_value = '공식 공고를 확인하세요.'
             client = TestClient(create_ingestion_app())
             response = client.post('/database/recommend', json={'query': '주거', 'profile': {'age': 25, 'income_band': '비공개'}})
@@ -112,12 +112,26 @@ class RealRecommendationTest(unittest.TestCase):
             self.assertNotIn('비공개', response.text)
             self.assertEqual(client.post('/database/recommend', json={'query': ' '}).status_code, 422)
 
+    def test_disabled_model_still_returns_search_results(self):
+        programs, vectors, embedder = components(example())
+        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
+             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+             patch('app.rag.llm.build_model') as build, \
+             patch.dict('os.environ', {'MODEL_PROVIDER': 'disabled'}):
+            response = TestClient(create_ingestion_app()).post('/database/recommend', json={'query': '주거'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['results'][0]['program']['title'], '가상 주거')
+            self.assertFalse(response.json()['explanations_requested'])
+            self.assertNotIn('experimental_llm_explanation', response.json()['results'][0])
+            build.assert_not_called()
+
     def test_model_configuration_failure_is_sanitized(self):
         programs, vectors, embedder = components(example())
-        with patch('app.storage.programs.ProgramStore', return_value=programs), \
-             patch('app.vector_search.store.VectorStore', return_value=vectors), \
-             patch('app.vector_search.embedding.get_embedder', return_value=embedder), \
-             patch.dict('os.environ', {'MODEL_PROVIDER': 'disabled'}):
+        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
+             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+             patch.dict('os.environ', {'MODEL_PROVIDER': 'external', 'OPENAI_API_KEY': ''}):
             response = TestClient(create_ingestion_app()).post('/database/recommend',
                        json={'query': '주거', 'include_explanations': True})
             self.assertEqual(response.status_code, 503)

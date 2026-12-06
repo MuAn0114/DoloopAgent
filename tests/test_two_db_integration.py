@@ -2,12 +2,12 @@
 import os
 import unittest
 from uuid import uuid4
-from app.storage.connection import connect_db
-from app.storage.programs import ProgramStore
-from app.storage.schema import initialize
-from app.vector_search.store import VectorStore
-from app.vector_search.embedding import MODEL_ID
-from app.langgraph_workflow.database_graph import make_database_graph
+from app.common.db.connection import connect_db
+from app.common.db.programs import ProgramStore
+from app.common.db.schema import initialize
+from app.common.vectors.store import VectorStore
+from app.common.vectors.embedding import MODEL_ID
+from app.rag.search_graph import make_database_graph
 
 @unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1', '별도 DB가 필요합니다')
 class TwoDbIntegration(unittest.TestCase):
