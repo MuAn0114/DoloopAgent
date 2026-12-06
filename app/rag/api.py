@@ -1,0 +1,81 @@
+"""6. LangGraph RAG Pod: 의미 검색과 (설정 시) 외부 LLM 설명."""
+import os
+from types import SimpleNamespace
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from app.common.http_guard import check_origin, hide_validation_input
+from app.common.profile_options import RecommendationProfile
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+
+
+class RealRecommendationRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+    profile: RecommendationProfile = Field(default_factory=RecommendationProfile)
+    # 이전 클라이언트가 명시적으로 외부 모델 호출을 거부한 경우 무시하지 않는다.
+    include_explanations: bool | None = None
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title='LangGraph RAG')
+    hide_validation_input(app)
+
+    @app.get('/healthz')
+    def health():
+        # 프로세스 생존 상태이며 DB·외부 모델의 준비를 보증하지 않는다.
+        return {'status': 'ok', 'service': 'langgraph'}
+
+    @app.post('/database/search')
+    def database_search(body: SearchRequest, request: Request):
+        check_origin(request)
+        if not body.query.strip():
+            raise HTTPException(status_code=422, detail='검색어를 입력하세요.')
+        try:
+            from app.rag.search_graph import make_database_graph
+            from app.common.db.programs import ProgramStore
+            from app.common.vectors.embedding import get_embedder
+            from app.common.vectors.store import VectorStore
+            result = make_database_graph(ProgramStore(), VectorStore(), get_embedder()).invoke({'query': body.query.strip()})
+            return {'source': 'vector_db_and_program_db', 'notice': '의미 검색 결과이며 신청 자격을 확정하지 않습니다.', **result}
+        except Exception:
+            return JSONResponse(status_code=503, content={'message': 'DB 또는 임베딩 모델 설정과 인덱싱 상태를 확인하세요.', 'results': []})
+
+    @app.post('/database/recommend')
+    def real_recommend(body: RealRecommendationRequest, request: Request):
+        """검색 근거를 외부 모델에 전달하며 자격 판정은 보류한다. 모델이 꺼져 있으면 검색 결과만 준다."""
+        check_origin(request)
+        if not body.query.strip() or any(len(interest) > 80 for interest in body.profile.interests):
+            raise HTTPException(status_code=422, detail='검색어와 관심 분야 길이를 확인하세요.')
+        if body.include_explanations is False:
+            raise HTTPException(status_code=422, detail='모델 없이 검색하려면 /database/search를 사용하세요.')
+        from app.rag.errors import ConfigurationError, ModelUnavailableError
+        from app.rag.recommend_graph import NOTICE, make_recommendation_graph
+        from app.rag.llm import build_model
+        explain = os.getenv('MODEL_PROVIDER', 'disabled').strip().lower() != 'disabled'
+        # 검색 결과가 없을 때는 설정을 읽거나 모델을 만들지 않는다.
+        lazy_model = SimpleNamespace(explain=lambda facts: build_model().explain(facts))
+        try:
+            from app.common.db.programs import ProgramStore
+            from app.common.vectors.embedding import get_embedder
+            from app.common.vectors.store import VectorStore
+            graph = make_recommendation_graph(ProgramStore(), VectorStore(), get_embedder(), lazy_model)
+            result = graph.invoke({'query': body.query.strip(), 'profile': body.profile.model_dump(),
+                                   'include_explanations': explain})
+            return {'source': 'vector_db_and_program_db', 'notice': NOTICE,
+                    'explanations_requested': explain,
+                    'message': None if result['results'] else '관련 검색 결과가 없습니다.',
+                    'results': result['results'], 'skipped': result.get('skipped', 0)}
+        except (ConfigurationError, ModelUnavailableError):
+            return JSONResponse(status_code=503, content={'message': '외부 LLM API 설정 또는 연결에 실패했습니다. 관리자에게 설정과 서비스 상태 확인을 요청하세요.', 'results': []})
+        except Exception:
+            return JSONResponse(status_code=503, content={'message': '검색 DB 또는 임베딩 설정을 확인하세요.', 'results': []})
+
+    return app
+
+
+app = create_app()

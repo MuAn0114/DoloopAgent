@@ -1,4 +1,18 @@
-# 로컬 개발용. 두 DB는 독립된 컨테이너와 볼륨을 사용한다.
+# 기존 Compose 프로젝트 이름을 유지하면 program-data, vector-data, n8n-data 볼륨을 재사용한다.
+x-databases: &databases
+  PROGRAM_DB_HOST: program-db
+  PROGRAM_DB_PORT: 5432
+  PROGRAM_DB_NAME: ${PROGRAM_DB_NAME:-welfare}
+  PROGRAM_DB_USER: ${PROGRAM_DB_USER:-welfare}
+  PROGRAM_DB_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
+  VECTOR_DB_HOST: vector-db
+  VECTOR_DB_PORT: 5432
+  VECTOR_DB_NAME: ${VECTOR_DB_NAME:-documents}
+  VECTOR_DB_USER: ${VECTOR_DB_USER:-documents}
+  VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
+x-cache: &cache
+  FASTEMBED_CACHE_PATH: /model-cache
+  HF_HOME: /model-cache/huggingface
 services:
   program-db:
     image: pgvector/pgvector:pg16
@@ -7,10 +21,8 @@ services:
       POSTGRES_DB: ${PROGRAM_DB_NAME:-welfare}
       POSTGRES_USER: ${PROGRAM_DB_USER:-welfare}
       POSTGRES_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
-    ports:
-      - "127.0.0.1:${PROGRAM_DB_PORT:-15432}:5432"
-    volumes:
-      - program-data:/var/lib/postgresql/data
+    ports: ["127.0.0.1:${PROGRAM_DB_PORT:-15432}:5432"]
+    volumes: ["program-data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -23,104 +35,143 @@ services:
       POSTGRES_DB: ${VECTOR_DB_NAME:-documents}
       POSTGRES_USER: ${VECTOR_DB_USER:-documents}
       POSTGRES_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
-    ports:
-      - "127.0.0.1:${VECTOR_DB_PORT:-15433}:5432"
-    volumes:
-      - vector-data:/var/lib/postgresql/data
+    ports: ["127.0.0.1:${VECTOR_DB_PORT:-15433}:5432"]
+    volumes: ["vector-data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 20
-  ingestion:
-    # automation 프로필에서만 켜진다. 실제 키는 로컬 .env에서 전달한다.
+  redis:
     profiles: ["automation"]
-    image: welfare-agent-app:local
+    image: redis:7-alpine
     restart: unless-stopped
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # 내부 네트워크 전용. 프로덕션은 인증·접근 제어·TLS 별도 설정.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  ingestion:
+    # Pod별 이미지 (Dockerfile의 collector 단계)
+    image: doloop-collector:local
+    build: {context: ., target: collector}
+    profiles: ["automation"]
+    restart: unless-stopped
+    command: ["/bin/sh", "-c", "python -m app.common.db.cli init && exec uvicorn app.collector.api:app --host 0.0.0.0 --port 3001"]
     environment:
+      <<: *databases
       GOV24_SERVICE_KEY: ${GOV24_SERVICE_KEY:-}
       INGESTION_SAVE_DB: ${INGESTION_SAVE_DB:-false}
-      PROGRAM_DB_HOST: program-db
-      PROGRAM_DB_PORT: 5432
-      PROGRAM_DB_NAME: ${PROGRAM_DB_NAME:-welfare}
-      PROGRAM_DB_USER: ${PROGRAM_DB_USER:-welfare}
-      PROGRAM_DB_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
-      VECTOR_DB_HOST: vector-db
-      VECTOR_DB_PORT: 5432
-      VECTOR_DB_NAME: ${VECTOR_DB_NAME:-documents}
-      VECTOR_DB_USER: ${VECTOR_DB_USER:-documents}
-      VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
-      FASTEMBED_CACHE_PATH: /model-cache
-      HF_HOME: /model-cache/huggingface
+    depends_on:
+      program-db: {condition: service_healthy}
+      vector-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3001/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  # Kubernetes에서는 수집 Pod의 사이드카로 함께 배치할 수 있다.
+  outbox-relay:
+    # Pod별 이미지 (Dockerfile의 relay 단계)
+    image: doloop-relay:local
+    build: {context: ., target: relay}
+    profiles: ["automation"]
+    command: ["python", "-m", "app.relay.dispatcher"]
+    restart: unless-stopped
+    environment:
+      <<: *databases
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      OUTBOX_POLL_SECONDS: ${OUTBOX_POLL_SECONDS:-3}
+      OUTBOX_REDELIVERY_SECONDS: ${OUTBOX_REDELIVERY_SECONDS:-30}
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.common.health", "relay"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 45s
+  document-worker:
+    # Pod별 이미지 (Dockerfile의 worker 단계)
+    image: doloop-worker:local
+    build: {context: ., target: worker}
+    profiles: ["automation"]
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment:
+      <<: [*databases, *cache]
+      QUEUE_TRANSPORT: redis
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      WORKER_LEASE_SECONDS: ${WORKER_LEASE_SECONDS:-300}
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-3}
+    volumes: ["model-cache:/model-cache"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.common.health", "worker"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 45s
+  langgraph:
+    # Pod별 이미지 (Dockerfile의 langgraph 단계)
+    image: doloop-langgraph:local
+    build: {context: ., target: langgraph}
+    profiles: ["automation"]
+    command: ["uvicorn", "app.rag.api:app", "--host", "0.0.0.0", "--port", "3002"]
+    restart: unless-stopped
+    environment:
+      <<: [*databases, *cache]
       MODEL_PROVIDER: ${MODEL_PROVIDER:-disabled}
       OPENAI_API_URL: ${OPENAI_API_URL:-https://api.openai.com/v1/responses}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
-    ports:
-      - "127.0.0.1:3000:3000"
-    volumes:
-      - model-cache:/model-cache
+    volumes: ["model-cache:/model-cache"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3002/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  api:
+    # Pod별 이미지 (Dockerfile의 fastapi 단계)
+    image: doloop-fastapi:local
+    build: {context: ., target: fastapi}
+    profiles: ["automation"]
+    command: ["uvicorn", "app.web.api:app", "--host", "0.0.0.0", "--port", "3000"]
+    restart: unless-stopped
+    environment:
+      <<: *databases
+      COLLECTOR_URL: ${COLLECTOR_URL:-http://ingestion:3001}
+      LANGGRAPH_URL: ${LANGGRAPH_URL:-http://langgraph:3002}
+      QUEUE_TRANSPORT: redis
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      # 운영(https)에서는 true로 설정한다.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    # 회원 테이블은 ingestion 시작 시 storage init으로 만들어진다.
     depends_on:
-      program-db:
-        condition: service_healthy
-      vector-db:
-        condition: service_healthy
+      ingestion: {condition: service_healthy}
+    ports: ["127.0.0.1:3000:3000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/healthz', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 20
-  document-worker:
-    # 이미지 파일은 수집 서비스와 공유하고 실행 명령만 다르다.
-    profiles: ["automation"]
-    image: welfare-agent-app:local
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["python", "-m", "app.document_worker"]
-    restart: unless-stopped
-    environment:
-      PROGRAM_DB_HOST: program-db
-      PROGRAM_DB_PORT: 5432
-      PROGRAM_DB_NAME: ${PROGRAM_DB_NAME:-welfare}
-      PROGRAM_DB_USER: ${PROGRAM_DB_USER:-welfare}
-      PROGRAM_DB_PASSWORD: ${PROGRAM_DB_PASSWORD:?PROGRAM_DB_PASSWORD 설정 필요}
-      VECTOR_DB_HOST: vector-db
-      VECTOR_DB_PORT: 5432
-      VECTOR_DB_NAME: ${VECTOR_DB_NAME:-documents}
-      VECTOR_DB_USER: ${VECTOR_DB_USER:-documents}
-      VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
-      FASTEMBED_CACHE_PATH: /model-cache
-      HF_HOME: /model-cache/huggingface
-      WORKER_LEASE_SECONDS: ${WORKER_LEASE_SECONDS:-300}
-      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-3}
-    volumes:
-      - model-cache:/model-cache
-    depends_on:
-      ingestion:
-        condition: service_healthy
   n8n:
     profiles: ["automation"]
     image: n8nio/n8n:1
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5678:5678"
+    ports: ["127.0.0.1:5678:5678"]
     environment:
       GENERIC_TIMEZONE: Asia/Seoul
       TZ: Asia/Seoul
       N8N_HOST: localhost
       N8N_PROTOCOL: http
-      N8N_SECURE_COOKIE: "false" # 로컬 HTTP 전용. 외부 운영 시 HTTPS와 인증을 구성한다.
-    volumes:
-      - n8n-data:/home/node/.n8n
-    depends_on:
-      ingestion:
-        condition: service_healthy
+      N8N_SECURE_COOKIE: "false"
+      COLLECTOR_URL: ${COLLECTOR_URL:-http://ingestion:3001}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    volumes: ["n8n-data:/home/node/.n8n"]
 volumes:
   program-data:
   vector-data:
   model-cache:
   n8n-data:
+  redis-data:

@@ -4,14 +4,14 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 from fastapi.testclient import TestClient
-from app.gov24_ingestion.api import create_ingestion_app
-from app.storage.connection import connect_db
-from app.storage.schema import initialize
-from app.job_queue.store import JobQueue
-from app.document_worker.worker import work_once
-from app.storage.programs import ProgramStore
-from app.vector_search.store import VectorStore
-from tests.support import FakePageClient
+from app.collector.api import create_app as create_ingestion_app
+from app.rag.api import create_app as rag_app
+from app.common.db.connection import connect_db
+from app.common.db.schema import initialize
+from app.worker.worker import work_once
+from app.common.db.programs import ProgramStore
+from app.common.vectors.store import VectorStore
+from tests.support import DbQueue, FakePageClient
 
 @unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1' and os.getenv('RUN_REAL_EMBEDDING') == '1', '실제 테스트 DB 및 모델 필요')
 class AutoIntegrationTest(unittest.TestCase):
@@ -22,23 +22,23 @@ class AutoIntegrationTest(unittest.TestCase):
         for endpoint in client.payload:
             for n,row in enumerate(client.payload[endpoint]['data']): row['서비스ID']=ids[n]
         try:
-            with patch.dict(os.environ, {'INGESTION_SAVE_DB':'true'}):
+            with patch.dict(os.environ, {'INGESTION_SAVE_DB':'true', 'MODEL_PROVIDER':'external'}):
                 api=TestClient(create_ingestion_app(client,'live'))
                 first=api.post('/ingestion/n8n').json()
                 self.assertEqual(first['database']['status'],'saved')
                 self.assertEqual(first['queue']['status'],'queued')
                 self.assertEqual(first['queue']['counts']['registered'],2)
                 self.assertEqual(first['indexing']['status'],'unverified')
-                self.assertEqual(work_once(JobQueue(), ProgramStore(), VectorStore(), 'integration-worker'), 'completed')
-                self.assertEqual(work_once(JobQueue(), ProgramStore(), VectorStore(), 'integration-worker'), 'completed')
+                self.assertEqual(work_once(DbQueue(), ProgramStore(), VectorStore(), 'integration-worker'), 'completed')
+                self.assertEqual(work_once(DbQueue(), ProgramStore(), VectorStore(), 'integration-worker'), 'completed')
                 second=api.post('/ingestion/n8n').json()
                 self.assertEqual(second['queue']['counts']['already_registered'],2)
                 self.assertEqual(second['queue']['counts']['registered'],0)
                 with connect_db('VECTOR') as conn:
                     self.assertEqual(conn.execute('SELECT count(DISTINCT source_id) AS n FROM document_vectors WHERE source_id = ANY(%s)',(ids,)).fetchone()['n'],2)
-                with patch('app.llm_providers.providers.build_model') as model:
+                with patch('app.rag.llm.build_model') as model:
                     model.return_value.explain.return_value = '공식 공고에서 확인이 필요합니다.'
-                    recommendation = api.post('/database/recommend', json={'query': '지원 사업', 'profile': {'age': 25}})
+                    recommendation = TestClient(rag_app()).post('/database/recommend', json={'query': '지원 사업', 'profile': {'age': 25}})
                 self.assertEqual(recommendation.status_code, 200)
                 found = [r for r in recommendation.json()['results'] if r['program']['source_id'] in ids]
                 self.assertTrue(found)

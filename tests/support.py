@@ -18,3 +18,17 @@ class FakePageClient:
         data = self.payload[endpoint]['data']
         return {'page':page,'perPage':per_page,'matchCount':len(data),
                 'data':data[(page-1)*per_page:page*per_page]}
+
+
+def DbQueue(lease_seconds=300):
+    """Redis 없는 DB 테스트용 큐: 가장 오래된 대기 작업을 claim_id로 임대한다."""
+    from app.common.jobs import CLAIMABLE, JobQueue
+    from app.common.db.connection import connect_db
+    from app.common.vectors.embedding import MODEL_ID
+    class Queue(JobQueue):
+        def claim(self, worker_id):
+            with connect_db('PROGRAM') as conn:
+                row = conn.execute(f'SELECT j.id FROM document_jobs j WHERE j.model_id=%s AND {CLAIMABLE} ORDER BY j.id LIMIT 1',
+                                   (MODEL_ID,)).fetchone()
+            return self.claim_id(row['id'], worker_id) if row else None
+    return Queue(lease_seconds)
