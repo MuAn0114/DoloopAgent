@@ -1,0 +1,215 @@
+# 8개 Pod 구성. 7·8번(지원사업 DB, 벡터 DB)은 RDS라 여기 없다.
+# Service 이름(ingestion, langgraph, redis, api, n8n)은 compose와 같게 둬서 내부 주소 설정을 바꾸지 않는다.
+
+# ---------- 1. n8n Pod: 매일 09:00(Asia/Seoul) 공고 수집 Pod 호출 ----------
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: n8n-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: n8n, labels: {app: n8n}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # 같은 디스크를 두 Pod가 동시에 쓰지 않게 한다.
+  selector: {matchLabels: {app: n8n}}
+  template:
+    metadata: {labels: {app: n8n}}
+    spec:
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: n8n
+          image: n8nio/n8n:1
+          ports: [{containerPort: 5678}]
+          env:
+            - {name: GENERIC_TIMEZONE, value: Asia/Seoul}
+            - {name: TZ, value: Asia/Seoul}
+            - {name: N8N_SECURE_COOKIE, value: "false"}  # 외부 공개 없이 port-forward(http)로만 접속한다.
+            - {name: N8N_BLOCK_ENV_ACCESS_IN_NODE, value: "false"}
+            - {name: COLLECTOR_URL, valueFrom: {configMapKeyRef: {name: doloop-config, key: COLLECTOR_URL}}}
+          volumeMounts: [{name: data, mountPath: /home/node/.n8n}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: n8n-data}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: n8n}
+spec:
+  selector: {app: n8n}
+  ports: [{port: 5678, targetPort: 5678}]
+
+# ---------- 2. 공고 수집 Pod ----------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingestion, labels: {app: ingestion}}
+spec:
+  replicas: 1  # 최근 수집 결과를 메모리에 두므로 1개로 유지한다.
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: ingestion}}
+  template:
+    metadata: {labels: {app: ingestion}}
+    spec:
+      containers:
+        - name: collector
+          image: doloop-collector
+          ports: [{containerPort: 3001}]
+          envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          env:
+            - {name: GOV24_SERVICE_KEY, valueFrom: {secretKeyRef: {name: doloop-gov24, key: GOV24_SERVICE_KEY}}}
+          readinessProbe: {httpGet: {path: /healthz, port: 3001}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /healthz, port: 3001}, periodSeconds: 20}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ingestion}
+spec:
+  selector: {app: ingestion}
+  ports: [{port: 3001, targetPort: 3001}]
+
+# ---------- 3. 작업 큐 Pod: Redis + 전달기(outbox-relay) 사이드카 ----------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: job-queue, labels: {app: job-queue}}
+spec:
+  replicas: 1  # Redis 단일 인스턴스
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: job-queue}}
+  template:
+    metadata: {labels: {app: job-queue}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+          ports: [{containerPort: 6379}]
+          readinessProbe: {exec: {command: [redis-cli, ping]}, periodSeconds: 5}
+          volumeMounts: [{name: redis-data, mountPath: /data}]
+        - name: outbox-relay
+          image: doloop-relay
+          envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          livenessProbe:
+            exec: {command: [python, -m, app.common.health, relay]}
+            initialDelaySeconds: 45
+            periodSeconds: 30
+            timeoutSeconds: 8
+      # 작업 상태의 원본은 지원사업 DB이고 Redis는 재전달 가능한 알림이라 Pod 재시작 시 비워져도 복구된다.
+      volumes: [{name: redis-data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis}
+spec:
+  selector: {app: job-queue}
+  ports: [{port: 6379, targetPort: 6379}]
+
+# ---------- 4. 문서 처리 Worker Pod ----------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: document-worker, labels: {app: document-worker}}
+spec:
+  replicas: 1  # 큐가 밀리면 늘린다. 작업은 DB 임대로 중복 처리를 막는다.
+  selector: {matchLabels: {app: document-worker}}
+  template:
+    metadata: {labels: {app: document-worker}}
+    spec:
+      securityContext: {fsGroup: 10001}
+      containers:
+        - name: worker
+          image: doloop-worker
+          envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          livenessProbe:
+            exec: {command: [python, -m, app.common.health, worker]}
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            timeoutSeconds: 8
+          volumeMounts: [{name: model-cache, mountPath: /model-cache}]
+      # shortcut: Pod가 뜰 때마다 임베딩 모델을 내려받는다. 시작이 느려지면 모델을 이미지에 넣거나 EFS로 옮긴다.
+      volumes: [{name: model-cache, emptyDir: {}}]
+
+# ---------- 5. FastAPI Pod: 웹 화면·회원·요청 전달 (유일한 외부 공개 지점) ----------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, labels: {app: api}}
+spec:
+  replicas: 1  # 세션을 DB에 저장하므로 늘려도 된다.
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      containers:
+        - name: fastapi
+          image: doloop-fastapi
+          ports: [{containerPort: 3000}]
+          envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          readinessProbe: {httpGet: {path: /healthz, port: 3000}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /healthz, port: 3000}, periodSeconds: 20}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api}
+spec:
+  selector: {app: api}
+  ports: [{port: 3000, targetPort: 3000}]
+---
+# AWS Load Balancer Controller 필요. 인증 없는 운영 경로(/ingestion, /jobs)는 공개하지 않는다.
+# 운영 화면은 kubectl port-forward svc/api 3000:3000 으로 접속한다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: CHANGE-ME-acm-certificate-arn
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - {path: /, pathType: Exact, backend: {service: {name: api, port: {number: 3000}}}}
+          - {path: /static, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
+          - {path: /auth, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
+          - {path: /me, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
+          - {path: /profile, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
+          - {path: /programs, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
+          - {path: /database, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
+
+# ---------- 6. LangGraph RAG Pod ----------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: langgraph, labels: {app: langgraph}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: langgraph}}
+  template:
+    metadata: {labels: {app: langgraph}}
+    spec:
+      securityContext: {fsGroup: 10001}
+      containers:
+        - name: langgraph
+          image: doloop-langgraph
+          ports: [{containerPort: 3002}]
+          envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          env:
+            - {name: OPENAI_API_KEY, valueFrom: {secretKeyRef: {name: doloop-openai, key: OPENAI_API_KEY, optional: true}}}
+          readinessProbe: {httpGet: {path: /healthz, port: 3002}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /healthz, port: 3002}, periodSeconds: 20}
+          volumeMounts: [{name: model-cache, mountPath: /model-cache}]
+      # shortcut: worker와 같다. 모델을 Pod 시작 후 첫 검색 때 내려받는다.
+      volumes: [{name: model-cache, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: langgraph}
+spec:
+  selector: {app: langgraph}
+  ports: [{port: 3002, targetPort: 3002}]

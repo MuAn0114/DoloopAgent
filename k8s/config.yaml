@@ -1,0 +1,31 @@
+# 비밀이 아닌 설정. 비밀번호·키는 k8s/README.md의 Secret 3개로 따로 만든다.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: doloop-config}
+data:
+  # 7. 지원사업 DB / 8. 벡터 DB = RDS PostgreSQL (엔드포인트로 바꿀 것)
+  PROGRAM_DB_HOST: CHANGE-ME-program.xxxxxxxx.ap-northeast-2.rds.amazonaws.com
+  PROGRAM_DB_PORT: "5432"
+  PROGRAM_DB_NAME: welfare
+  PROGRAM_DB_USER: welfare
+  VECTOR_DB_HOST: CHANGE-ME-vector.xxxxxxxx.ap-northeast-2.rds.amazonaws.com
+  VECTOR_DB_PORT: "5432"
+  VECTOR_DB_NAME: documents
+  VECTOR_DB_USER: documents
+  # 클러스터 내부 Service 이름. compose와 같아서 코드 기본값을 그대로 쓴다.
+  COLLECTOR_URL: http://ingestion:3001
+  LANGGRAPH_URL: http://langgraph:3002
+  REDIS_URL: redis://redis:6379/0
+  QUEUE_TRANSPORT: redis
+  INGESTION_SAVE_DB: "true"
+  OUTBOX_POLL_SECONDS: "3"
+  OUTBOX_REDELIVERY_SECONDS: "30"
+  WORKER_LEASE_SECONDS: "300"
+  WORKER_POLL_SECONDS: "3"
+  FASTEMBED_CACHE_PATH: /model-cache
+  HF_HOME: /model-cache/huggingface
+  MODEL_PROVIDER: disabled
+  OPENAI_API_URL: https://api.openai.com/v1/responses
+  OPENAI_MODEL: ""
+  # ALB에서 HTTPS로 받으므로 세션 쿠키에 Secure를 붙인다.
+  SESSION_COOKIE_SECURE: "true"

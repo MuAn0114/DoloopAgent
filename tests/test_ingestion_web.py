@@ -4,8 +4,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from app.gov24_ingestion.api import create_ingestion_app
-from app.gov24_ingestion.client import CollectionError, RateLimitError
+from app.collector.api import create_app as create_ingestion_app
+from app.web.api import create_app as gateway_app
+from app.collector.client import CollectionError, RateLimitError
 from tests.support import FakePageClient
 
 
@@ -14,10 +15,11 @@ class IngestionWebTest(unittest.TestCase):
     def test_page_and_empty_latest_do_not_collect(self):
         class NoCalls:
             def fetch(self, *args): raise AssertionError('새로고침은 수집하지 않아야 합니다')
+        page = TestClient(gateway_app())
+        self.assertEqual(page.get('/').status_code, 200)
+        self.assertIn('공공서비스 수집 확인', page.get('/').text)
+        self.assertEqual(page.get('/static/app.js').status_code, 200)
         client = TestClient(create_ingestion_app(NoCalls(), 'test'))
-        self.assertEqual(client.get('/').status_code, 200)
-        self.assertIn('공공서비스 수집 확인', client.get('/').text)
-        self.assertEqual(client.get('/static/app.js').status_code, 200)
         self.assertEqual(client.get('/ingestion/latest').json()['status'], 'not_started')
 
     def test_n8n_and_direct_origin_and_latest(self):
@@ -58,7 +60,7 @@ class IngestionWebTest(unittest.TestCase):
 
     def test_workflow_uses_n8n_path_and_safe_dom_rendering(self):
         root = Path(__file__).resolve().parents[1]
-        script = (root / 'app/gov24_ingestion/web/app.js').read_text()
+        script = (root / 'app/web/static/app.js').read_text()
         self.assertNotIn('innerHTML', script)
         self.assertIn('textContent', script)
         self.assertIn("['http:', 'https:']", script)
@@ -69,7 +71,7 @@ class IngestionWebTest(unittest.TestCase):
     def test_n8n_path_reports_database_save_failure_without_leaking_error(self):
         # 테스트용 주입 데이터만 사용하며 실제 API나 DB를 호출하지 않는다.
         with patch.dict('os.environ', {'INGESTION_SAVE_DB': 'true'}), \
-             patch('app.storage.programs.ProgramStore') as store:
+             patch('app.common.db.programs.ProgramStore') as store:
             store.return_value.upsert_many.side_effect = RuntimeError('TEST_FAKE_SECRET')
             client = TestClient(create_ingestion_app(FakePageClient(), 'live'))
             response = client.post('/ingestion/n8n')
