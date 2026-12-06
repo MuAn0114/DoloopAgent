@@ -40,7 +40,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://ingestion:3000/ingestion/n8n",
+        "url": "={{ $env.COLLECTOR_URL + '/ingestion/n8n' }}",
         "options": {
           "timeout": 900000
         }
@@ -53,7 +53,7 @@
         300,
         200
       ],
-      "notes": "수집 서비스가 실제 API를 조회하고 사업 DB 저장과 작업 큐 등록을 한 트랜잭션으로 처리합니다. 임베딩은 별도 Worker가 수행합니다.",
+      "notes": "수집 서비스 주소는 COLLECTOR_URL 환경변수로 설정합니다. Outbox 등록 이후 Redis·Worker 처리는 별도 확인합니다.",
       "notesInFlow": true
     },
     {

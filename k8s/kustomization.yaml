@@ -1,0 +1,11 @@
+# kubectl apply -k k8s/  (순서와 Secret 준비는 k8s/README.md)
+resources:
+  - config.yaml
+  - pods.yaml
+# ECR 주소와 태그는 여기 한 곳에서 바꾼다: kustomize edit set image doloop-fastapi=<ECR>/doloop-fastapi:<git-sha>
+images:
+  - {name: doloop-collector, newName: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-collector, newTag: latest}
+  - {name: doloop-relay, newName: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-relay, newTag: latest}
+  - {name: doloop-worker, newName: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-worker, newTag: latest}
+  - {name: doloop-fastapi, newName: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-fastapi, newTag: latest}
+  - {name: doloop-langgraph, newName: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-langgraph, newTag: latest}

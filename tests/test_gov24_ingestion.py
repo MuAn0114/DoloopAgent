@@ -6,12 +6,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-from app.gov24_ingestion.api import create_ingestion_app
-from app.gov24_ingestion.client import CollectionError, Gov24Client, collect_pages
-from app.gov24_ingestion.normalize import normalize
-from app.gov24_ingestion.service import CollectionService
+from app.collector.api import create_app as create_ingestion_app
+from app.collector.client import CollectionError, Gov24Client, collect_pages
+from app.collector.normalize import normalize
+from app.collector.service import CollectionService
 from tests.support import FakePageClient
-from app.gov24_ingestion.store import MemoryPreviewStore
+from app.collector.store import MemoryPreviewStore
 
 
 
@@ -78,11 +78,11 @@ class Gov24IngestionTest(unittest.TestCase):
         self.assertEqual(len(result.records), 3)
         self.assertEqual(small.called, [1, 2])
         large = Pages(10)
-        result = collect_pages(large, 'serviceList', per_page=2)
+        result = collect_pages(large, 'serviceList', per_page=2, max_pages=2)
         self.assertFalse(result.complete)
         self.assertEqual(large.called, [1, 2])
         with self.assertRaises(ValueError):
-            collect_pages(large, 'serviceList', max_pages=100)
+            collect_pages(large, 'serviceList', max_pages=201)
 
     def test_short_page_with_more_advertised_results_is_partial(self):
         class ShortPage:
