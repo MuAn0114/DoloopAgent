@@ -11,7 +11,7 @@ class SearchState(TypedDict, total=False):
 
 def make_database_graph(programs, vectors, embedder):
     def search(state):
-        query_vector = embedder.embed([state['query']])[0]
+        query_vector = embedder.embed_query(state['query'])
         return {'hits': vectors.search(MODEL_ID, query_vector, 60)}
     def combine(state):
         hits = state['hits']

@@ -19,7 +19,7 @@ class TwoDbIntegration(unittest.TestCase):
                'source_fields': {'selection_criteria': '가상 선정 기준'}}
         vector = [1.0] + [0.0] * 383  # 이 벡터는 DB 연결 검증 전용이며 실제 임베딩이 아니다.
         class FakeModel:
-            def embed(self, texts): return [vector]
+            def embed_query(self, text): return vector
         try:
             self.assertEqual(store.upsert_many([row])['new'], 1)
             self.assertEqual(store.upsert_many([row])['unchanged'], 1)
