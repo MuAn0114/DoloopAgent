@@ -13,6 +13,7 @@ from uuid import uuid4
 import redis
 from app.common.db.connection import connect_db
 from app.common.db.schema import initialize
+from app.rag.chat_rules import extract
 
 
 def free_port():
@@ -22,8 +23,13 @@ def free_port():
 class FakeModel(BaseHTTPRequestHandler):
     fail=False
     def do_POST(self):
-        self.rfile.read(int(self.headers.get('Content-Length',0)))
-        raw=json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'지원 대상은 공고 원문에서 확인해야 합니다.'}]}]},ensure_ascii=False).encode()
+        body=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or b'{}')
+        # 조건 이해 요청은 지시문에 "set" 형식이 들어 있다. 규칙 추출 결과를 LLM 응답처럼 돌려준다.
+        if '"set"' in body.get('instructions',''):
+            text=json.dumps(extract(json.loads(body['input'])['message']),ensure_ascii=False)
+        else:
+            text='[1]번 사업을 추천해요. 지원 대상은 공고 원문에서 확인해야 합니다.'
+        raw=json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':text}]}]},ensure_ascii=False).encode()
         self.send_response(500 if self.fail else 200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
     def log_message(self,*args):pass
 
@@ -64,17 +70,22 @@ await page.goto(process.env.TEST_URL+'#/admin');await page.click('#collect');
 await page.waitForFunction(()=>document.querySelector('#saved').textContent.includes('saved'),null,{timeout:20000});
 await page.waitForFunction(()=>document.querySelector('#jobs-message').textContent.includes('완료: 2'),null,{timeout:45000});
 await page.goto(process.env.TEST_URL+'#/search');
-await page.fill('#recommend-query','주거 지원');await page.locator('#recommend-form button[type=submit]').click();
-await page.waitForFunction(()=>document.querySelector('#recommend-results').textContent.includes('외부 LLM 설명'),null,{timeout:45000});
-if(!(await page.locator('#recommend-results').textContent()).includes('추가 확인'))throw Error('확인 안내 누락');
-const form=page.locator('#recommend-form');
-if(!(await form.locator('select[name=gender] option').allTextContents()).includes('남'))throw Error('성별 선택지 누락');
-if(!(await form.locator('select[name=special] option').allTextContents()).includes('해당 없음'))throw Error('해당 없음 선택지 누락');
-await form.locator('[name=age]').fill('50');await form.locator('button[type=submit]').click();
-await page.waitForFunction(()=>document.querySelector('#recommend-message').textContent.includes('관련 검색 결과가 없습니다'),null,{timeout:45000});
-if(await page.locator('#recommend-results article').count())throw Error('나이 조건 밖 사업 표시');
-await form.locator('[name=age]').fill('25');await form.locator('select[name=job]').selectOption('구직자');await form.locator('button[type=submit]').click();
-await page.waitForFunction(()=>document.querySelectorAll('#recommend-results article').length>0,null,{timeout:45000});
+const say=async(t)=>{const n=await page.locator('#chat-log .chat-msg.bot').count();
+  await page.fill('#chat-input',t);await page.locator('#chat-form button[type=submit]').click();
+  await page.waitForFunction(k=>document.querySelectorAll('#chat-log .chat-msg.bot').length>k,n,{timeout:45000});
+  return page.locator('#chat-log .chat-msg.bot').last();};
+let bot=await say('50살');
+if(!(await bot.textContent()).includes('조건에 맞는 사업이 없어요'))throw Error('나이 조건 밖 결과');
+if(await bot.locator('article').count())throw Error('나이 조건 밖 사업 표시');
+if(!(await page.locator('#chat-chips').textContent()).includes('50세'))throw Error('칩 누락');
+await page.locator('#chat-chips .chip-x').first().click();
+if((await page.locator('#chat-chips').textContent()).includes('50세'))throw Error('칩 삭제 실패');
+bot=await say('25살 구직자 주거 지원');
+if(!(await bot.locator('article').count()))throw Error('결과 없음');
+if(!(await bot.locator('.chat-text').textContent()).includes('[1]'))throw Error('LLM 답장 누락');
+await bot.locator('article summary').first().click();
+if(!(await bot.locator('article details').first().getAttribute('open')===''))throw Error('상세 펼침 실패');
+if(!(await page.locator('#chat-notice').textContent()).includes('소득·특수·생애'))throw Error('안내 누락');
 await browser.close();})().catch(e=>{console.error(e.message);process.exit(1)});'''
         try:
             for port in (collector_port,rag_port,api_port):
@@ -94,15 +105,24 @@ await browser.close();})().catch(e=>{console.error(e.message);process.exit(1)});
             error_browser='''const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
 const p=await b.newPage();await p.goto(process.env.TEST_URL+'#/search',{waitUntil:'networkidle'});
-await p.fill('#recommend-query','주거 지원');await p.locator('#recommend-form button[type=submit]').click();
-await p.waitForFunction(()=>document.querySelector('#recommend-message').textContent.includes('실패')||document.querySelector('#recommend-message').textContent.includes('연결할 수 없습니다'),null,{timeout:45000});
-if(await p.locator('#recommend-results article').count())throw Error('오류에서 가짜 결과 표시');await b.close();})().catch(e=>{console.error(e.message);process.exit(1)});'''
+const n=await p.locator('#chat-log .chat-msg.bot').count();
+await p.fill('#chat-input','25살 주거');await p.locator('#chat-form button[type=submit]').click();
+await p.waitForFunction(k=>document.querySelectorAll('#chat-log .chat-msg.bot').length>k,n,{timeout:45000});
+const bot=p.locator('#chat-log .chat-msg.bot').last();
+if(process.env.EXPECT==='fallback'){
+  if(!(await bot.locator('.chat-fallback').textContent()).includes('AI 연결에 실패해'))throw Error('대체 안내 누락');
+  if(!(await bot.locator('article').count()))throw Error('규칙 모드 결과 없음');
+}else{
+  if(!(await bot.textContent()).includes('연결할 수 없'))throw Error('연결 오류 안내 누락');
+  if(await bot.locator('article').count())throw Error('오류에서 가짜 결과 표시');
+}
+await b.close();})().catch(e=>{console.error(e.message);process.exit(1)});'''
             FakeModel.fail=True
-            result=subprocess.run(['node','-e',error_browser],env=browser_env,text=True,capture_output=True,timeout=60)
+            result=subprocess.run(['node','-e',error_browser],env={**browser_env,'EXPECT':'fallback'},text=True,capture_output=True,timeout=60)
             self.assertEqual(result.returncode,0,result.stderr)
             FakeModel.fail=False
             procs[1].terminate();procs[1].wait(timeout=5)
-            result=subprocess.run(['node','-e',error_browser],env=browser_env,text=True,capture_output=True,timeout=60)
+            result=subprocess.run(['node','-e',error_browser],env={**browser_env,'EXPECT':'down'},text=True,capture_output=True,timeout=60)
             self.assertEqual(result.returncode,0,result.stderr)
         finally:
             FakeModel.fail=False

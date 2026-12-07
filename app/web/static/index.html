@@ -98,22 +98,20 @@
 
     <!-- 검색 -->
     <section data-view="search" hidden aria-labelledby="search-title">
-      <div class="wrap page">
-        <div class="page-head"><p class="card-kicker">SEARCH</p><h1 id="search-title" tabindex="-1">지원사업 찾기</h1><p class="muted">검색어와 조건으로 관련 사업을 찾고, AI가 확인할 점을 정리해 드려요.</p></div>
-        <div class="search-layout">
-          <form id="recommend-form" class="panel form-panel">
-            <label class="field"><span>어떤 지원을 찾고 있나요? <b class="req">필수</b></span><input id="recommend-query" name="query" type="search" maxlength="300" required placeholder="예: 청년을 위한 취업 지원"></label>
-            <p class="notice" id="profile-applied" hidden>저장된 내 조건을 불러왔어요. 여기서 바꾼 값은 이번 검색에만 쓰여요.</p>
-            <div data-profile-fields></div>
-            <p class="muted small">나이·성별·직업·가구·소득·특수·생애 조건은 정부24 지원조건 코드로 걸러요. 지역·관심 분야는 검색 힌트이고, 선정기준은 공고에서 확인하세요.</p>
-            <button class="button primary block" type="submit">지원사업 추천받기</button>
-            <p class="muted small">검색된 공고 일부는 설명 생성을 위해 외부 AI에 전달돼요. 입력한 조건은 함께 보내지 않아요.</p>
-          </form>
-          <div class="search-output">
-            <div class="output-head"><h2 id="results-title">검색 결과</h2></div>
-            <p id="recommend-message" class="result-message" aria-live="polite">검색어를 입력하거나 분야를 골라 보세요.</p>
-            <div id="recommend-results" class="program-results"></div>
+      <div class="wrap page chat-page">
+        <div class="page-head"><p class="card-kicker">CHAT</p><h1 id="search-title" tabindex="-1">지원사업 찾기</h1><p class="muted">상황을 말하듯 적어 주세요. 대화에서 모은 조건으로 사업을 찾고, 말을 더할수록 다시 골라 드려요.</p></div>
+        <div class="panel chat-panel">
+          <div class="chat-conditions">
+            <span class="chat-conditions-label">내 조건</span>
+            <div id="chat-chips" class="chat-chips" aria-label="대화에서 모은 조건"></div>
           </div>
+          <div id="chat-log" class="chat-log" aria-live="polite" aria-label="대화 내용"></div>
+          <form id="chat-form" class="chat-form">
+            <label class="sr-only" for="chat-input">메시지</label>
+            <textarea id="chat-input" name="message" rows="2" maxlength="500" placeholder="예: 27살이고 구직 중이에요. 월세 지원이 궁금해요." autocomplete="off"></textarea>
+            <button class="button primary" type="submit">보내기</button>
+          </form>
+          <p id="chat-notice" class="muted small chat-notice">대화 내용은 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요.</p>
         </div>
       </div>
     </section>
