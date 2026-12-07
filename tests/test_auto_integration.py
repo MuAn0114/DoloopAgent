@@ -42,7 +42,7 @@ class AutoIntegrationTest(unittest.TestCase):
                 self.assertEqual(recommendation.status_code, 200)
                 found = [r for r in recommendation.json()['results'] if r['program']['source_id'] in ids]
                 self.assertTrue(found)
-                self.assertTrue(all(r['eligibility']['status'] == 'unknown' for r in found))
+                self.assertTrue(all(r['eligibility']['status'] == 'conditions_matched' and r['eligibility']['verified_fields'] == ['age'] for r in found))
         finally:
             with connect_db('VECTOR') as conn: conn.execute('DELETE FROM document_vectors WHERE source_id = ANY(%s)',(ids,))
             with connect_db('PROGRAM') as conn: conn.execute('DELETE FROM document_jobs WHERE source_id = ANY(%s)',(ids,))
