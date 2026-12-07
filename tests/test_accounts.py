@@ -105,7 +105,14 @@ class AccountsTest(unittest.TestCase):
         profile = {'age': 27, 'gender': '여', 'job': '구직자', 'income': '0~50%', 'region': '서울', 'interests': ['고용·창업']}
         self.assertEqual(self.client.put('/me/profile', json=profile).status_code, 200)
         saved = self.client.get('/me/profile').json()['profile']
-        self.assertEqual({k: v for k, v in saved.items() if v not in (None, [])}, profile)
+        full = {'age': None, 'gender': None, 'job': None, 'household': None, 'income': None, 'special': None,
+                'life': None, 'region': None, 'interests': []}
+        self.assertEqual(saved, {**full, **profile})
+        for extra in ({'special': '해당없음'}, {'life': '해당없음'}, {'job': '해당없음'}):
+            self.assertEqual(self.client.put('/me/profile', json={**profile, **extra}).status_code, 200, extra)
+        self.assertEqual(self.client.put('/me/profile', json=profile).status_code, 200)
+        self.assertEqual(self.client.put('/me/profile', json={**profile, 'job': '우주인'}).status_code, 422)
+        self.assertEqual(self.client.put('/me/profile', json={'employment': '구직자'}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'region': '화성'}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'interests': ['임의']}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'age': 200}).status_code, 422)
