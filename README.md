@@ -49,12 +49,23 @@ docker compose --profile automation ps
 **전환 순서** (e5 벡터가 만들어질 때까지 검색 결과가 없거나 일부만 나옵니다)
 
 ```bash
-docker compose --profile automation up -d --build        # 이미지 재빌드
-python -m app.common.db.cli init                         # programs 조건 컬럼(v6), 프로필 컬럼·1회 프로필 이전(v7)
-python -m app.common.db.cli backfill --all               # content_hash·조건 컬럼 재계산 (--limit N은 한 페이지만 처리)
-# 수집을 1회 실행해 사용자구분(user_type)을 저장합니다
-python -m app.common.jobs_cli enqueue-existing --limit 1000   # 0건이 등록될 때까지 반복
-python -m app.common.jobs_cli status                     # 처리 현황 확인
+docker compose --profile automation up -d --build program-db vector-db redis ingestion outbox-relay document-worker langgraph api   # 이미지 재빌드 (n8n은 시작하지 않음)
+docker compose --profile automation exec ingestion python -m app.common.db.cli init            # programs 조건 컬럼(v6), 프로필 컬럼·1회 프로필 이전(v7)
+docker compose --profile automation exec ingestion python -m app.common.db.cli backfill --all  # content_hash·조건 컬럼 재계산
+curl -X POST http://127.0.0.1:3000/ingestion/direct      # 수집 1회 실행(api가 ingestion으로 전달): 사용자구분(user_type)을 저장합니다
+docker compose --profile automation exec document-worker python -m app.common.jobs_cli enqueue-existing --limit 1000   # 0건이 등록될 때까지 반복
+docker compose --profile automation exec document-worker python -m app.common.jobs_cli status   # 현재 모델(e5) 처리 현황 확인
+```
+
+`backfill`은 `--all` 대신 `--limit N`(1 이상)으로 한 페이지만 처리할 수 있고, 결과의 `last_id`를 `--after <source_id>`에 넘겨 다음 페이지를 이어서 처리합니다.
+
+Kubernetes에서는 `db-init` Job이 `init`을 실행합니다. 나머지는 해당 Pod에서 `kubectl exec`로 실행합니다.
+
+```bash
+kubectl exec deploy/ingestion -- python -m app.common.db.cli backfill --all
+kubectl port-forward svc/api 3000:3000   # 다른 터미널에서: curl -X POST http://127.0.0.1:3000/ingestion/direct
+kubectl exec deploy/document-worker -- python -m app.common.jobs_cli enqueue-existing --limit 1000
+kubectl exec deploy/document-worker -- python -m app.common.jobs_cli status
 ```
 
 **모델 품질 비교**: `docs/eval_cases.example.json`을 복사해 실제 서비스ID로 채운 뒤 실행합니다.
