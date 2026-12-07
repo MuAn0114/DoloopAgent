@@ -1,0 +1,5 @@
+[
+  {"query": "청년 월세 지원", "expected": []},
+  {"query": "구직자 취업 지원금", "expected": []},
+  {"query": "임산부 의료비", "expected": []}
+]
