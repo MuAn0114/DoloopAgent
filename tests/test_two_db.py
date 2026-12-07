@@ -11,9 +11,11 @@ class FakePrograms:
         return [r['source_id'] for r in self.rows] if self.ids is None else self.ids
     def get_many(self, ids): return {r['source_id']:r for r in self.rows if r['source_id'] in ids}
 class FakeEmbedder:
+    def __init__(self): self.queries = []
     def chunks(self, text): return [text]
     def embed_passages(self, texts): return [[0.1] * 384 for _ in texts]
-    def embed_query(self, text): return [0.1] * 384
+    def embed_query(self, text):
+        self.queries.append(text); return [0.1] * 384
 class FakeVectors:
     def __init__(self, hits=None): self.hits, self.hashes, self.calls = hits or [], {}, []
     def current_hash(self, sid, model): return self.hashes.get(sid)
