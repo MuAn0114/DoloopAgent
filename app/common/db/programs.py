@@ -38,6 +38,29 @@ def _update_derived(conn, source_id, row):
     sets = ','.join(f'{c}=%({c})s' for c in DERIVED_COLUMNS)
     conn.execute(f'UPDATE programs SET {sets} WHERE source_id=%(source_id)s', {**row, 'source_id': source_id})
 
+BASE_FILTER = 'age_start IS NOT NULL AND age_end IS NOT NULL AND NOT business_only AND personal_target IS NOT FALSE'
+# 프로필 키 -> 컬럼. 컬럼 이름은 이 고정 표에서만 나오며 입력값은 항상 SQL 파라미터로 전달한다.
+ARRAY_COLUMNS = {'income': 'income_targets', 'job': 'job_targets', 'household': 'hh_targets',
+                 'special': 'special_targets', 'life': 'life_targets'}
+NONE_IS_NULL = ('special', 'life')
+
+def build_filter(profile):
+    """기본 필터와 프로필 필터를 (WHERE 절, 파라미터)로 만든다. 미입력 항목은 조건을 만들지 않는다."""
+    profile = profile or {}
+    clauses, params = [BASE_FILTER], []
+    def given(key): return profile.get(key) not in (None, '')
+    if given('age'):
+        clauses.append('%s BETWEEN age_start AND age_end'); params.append(profile['age'])
+    if given('gender'):
+        clauses.append('(gender_target IS NULL OR gender_target = %s)'); params.append(profile['gender'])
+    for key, column in ARRAY_COLUMNS.items():
+        if not given(key): continue
+        if key in NONE_IS_NULL and profile[key] == '해당없음':
+            clauses.append(f'{column} IS NULL')
+        else:
+            clauses.append(f'({column} IS NULL OR %s = ANY({column}))'); params.append(profile[key])
+    return ' AND '.join(clauses), params
+
 class ProgramStore:
     def upsert_many(self, records, enqueue=False, preserve_missing=False):
         """선택 시 사업 저장과 작업 등록을 같은 트랜잭션으로 완료한다."""
@@ -100,6 +123,13 @@ class ProgramStore:
             if rows: after = rows[-1]['source_id']
             if limit is not None or len(rows) < 500: break
         return {'scanned': scanned, 'changed': changed, 'last_id': after}
+
+    def eligible_ids(self, profile):
+        """기본 필터와 프로필 조건을 만족하는 사업 ID 목록."""
+        where, params = build_filter(profile)
+        with connect_db('PROGRAM') as conn:
+            rows = conn.execute(f'SELECT source_id FROM programs WHERE {where} ORDER BY source_id', params).fetchall()
+        return [row['source_id'] for row in rows]
 
     def list(self, limit=20):
         with connect_db('PROGRAM') as conn:
