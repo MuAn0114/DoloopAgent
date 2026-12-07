@@ -55,7 +55,7 @@ class RealRecommendationTest(unittest.TestCase):
         graph = make_recommendation_graph(*components(row), NoModel())
         output = graph.invoke({'query': '주거', 'profile': {'age': 18, 'region': '서울'}, 'include_explanations': False})
         result = output['results'][0]
-        self.assertEqual(result['eligibility']['status'], 'unknown')
+        self.assertEqual(result['eligibility']['status'], 'conditions_matched')
         self.assertEqual(result['eligibility']['selection_criteria_original'], '기관 심사')
         self.assertNotIn('experimental_llm_explanation', result)
 
@@ -72,7 +72,7 @@ class RealRecommendationTest(unittest.TestCase):
         graph = make_recommendation_graph(*components(row), NoModel())
         output = graph.invoke({'query':'주거', 'profile':{}, 'include_explanations':True})
         self.assertEqual(output['results'][0]['llm_explanation_status'], 'insufficient_evidence')
-        self.assertEqual(output['results'][0]['eligibility']['status'], 'unknown')
+        self.assertEqual(output['results'][0]['eligibility']['status'], 'no_profile')
 
     def test_model_draft_cannot_change_eligibility_or_receive_profile(self):
         class Model:
@@ -81,14 +81,16 @@ class RealRecommendationTest(unittest.TestCase):
                 return '신청 가능합니다'  # 위험한 문장도 검증 전 초안으로 분리
         model = Model()
         graph = make_recommendation_graph(*components(example()), model)
-        result = graph.invoke({'query': '주거', 'profile': {'age': 25, 'income_band': '비공개'},
+        result = graph.invoke({'query': '주거', 'profile': {'age': 25, 'income': '0~50%', 'region': '서울'},
                                'include_explanations': True})['results'][0]
-        self.assertEqual(result['eligibility']['status'], 'unknown')
+        self.assertEqual(result['eligibility']['status'], 'conditions_matched')
         self.assertEqual(result['llm_explanation_status'], 'blocked')
         self.assertNotIn('신청 가능합니다', result['experimental_llm_explanation'])
         self.assertIn('검증 전', result['llm_explanation_notice'])
-        self.assertNotIn('비공개', str(model.value))
+        self.assertNotIn('0~50%', str(model.value))
+        self.assertNotIn('서울', str(model.value))
         self.assertNotIn('25', str(model.value))
+        self.assertEqual(model.value['verified_fields'], ['age', 'income'])
 
     def test_guard_blocks_known_contradiction_and_allows_noncommittal_draft(self):
         from app.rag.explanation_guard import guard_explanation
@@ -107,11 +109,49 @@ class RealRecommendationTest(unittest.TestCase):
              patch('app.rag.llm.build_model') as model:
             model.return_value.explain.return_value = '공식 공고를 확인하세요.'
             client = TestClient(create_ingestion_app())
-            response = client.post('/database/recommend', json={'query': '주거', 'profile': {'age': 25, 'income_band': '비공개'}})
+            response = client.post('/database/recommend', json={'query': '주거', 'profile': {'age': 25, 'income': '0~50%'}})
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json()['results'][0]['eligibility']['status'], 'unknown')
-            self.assertNotIn('비공개', response.text)
+            self.assertEqual(response.json()['results'][0]['eligibility']['status'], 'conditions_matched')
+            self.assertNotIn('0~50%', response.text)
             self.assertEqual(client.post('/database/recommend', json={'query': ' '}).status_code, 422)
+
+    def test_profile_rejects_old_fields(self):
+        programs, vectors, embedder = components(example())
+        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
+             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+             patch.dict('os.environ', {'MODEL_PROVIDER': 'disabled'}):
+            client = TestClient(create_ingestion_app())
+            for old in ({'employment': '구직자'}, {'income_band': '잘 모름'}):
+                self.assertEqual(client.post('/database/recommend', json={'query': '주거', 'profile': old}).status_code, 422)
+            self.assertEqual(client.post('/database/recommend', json={'query': '주거', 'profile': {'income': '0~50%'}}).status_code, 200)
+
+    def test_profile_rejects_unknown_value(self):
+        client = TestClient(create_ingestion_app())
+        for bad in ({'job': '우주인'}, {'region': '화성'}, {'interests': ['임의']}, {'special': '없음'}):
+            self.assertEqual(client.post('/database/recommend', json={'query': '주거', 'profile': bad}).status_code, 422)
+
+    def test_search_accepts_profile(self):
+        seen = {}
+        class Graph:
+            def invoke(self, state):
+                seen.update(state)
+                return {'results': []}
+        with patch('app.rag.search_graph.make_database_graph', return_value=Graph()), \
+             patch('app.common.db.programs.ProgramStore'), patch('app.common.vectors.store.VectorStore'), \
+             patch('app.common.vectors.embedding.get_embedder'):
+            response = TestClient(create_ingestion_app()).post('/database/search', json={'query': '주거', 'profile': {'age': 25}})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(seen['profile']['age'], 25)
+
+    def test_eligibility_reports_verified_and_unverifiable(self):
+        graph = make_recommendation_graph(*components(example()), None)
+        result = graph.invoke({'query': '주거', 'profile': {'age': 25, 'job': '구직자', 'region': '서울'},
+                               'include_explanations': False})['results'][0]['eligibility']
+        self.assertEqual(result['verified_fields'], ['age', 'job'])
+        self.assertEqual(result['not_provided_fields'], ['gender', 'household', 'income', 'special', 'life'])
+        self.assertIn('region', result['unverifiable'])
+        self.assertEqual(result['status'], 'conditions_matched')
 
     def test_disabled_model_still_returns_search_results(self):
         programs, vectors, embedder = components(example())

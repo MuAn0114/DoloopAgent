@@ -17,28 +17,37 @@ class RecommendationState(TypedDict, total=False):
     include_explanations: bool
 
 
+PROFILE_FIELDS = ('age', 'gender', 'job', 'household', 'income', 'special', 'life')
+UNVERIFIABLE = ['region', 'selection_criteria']
+MATCHED_REASON = '입력한 항목은 정부24 지원조건 코드와 일치합니다. 지역·선정기준·기준일은 공고에서 확인하세요.'
+NO_PROFILE_REASON = '프로필을 입력하지 않아 지원조건 코드로 거르지 않았습니다. 공고에서 자격을 확인하세요.'
+
+
 def build_search_query(query, profile):
-    """지역·관심 분야·고용 상태는 검색 힌트일 뿐 자격 필터가 아니다."""
+    """지역·직업·관심 분야는 검색 힌트일 뿐이다. 자격 필터는 검색 그래프의 JA 코드 조건이 맡는다."""
     terms = [query]
-    for name in ('region', 'employment'):
+    for name in ('region', 'job'):
         if profile.get(name):
             terms.append(str(profile[name]).strip())
     terms.extend(str(value).strip() for value in profile.get('interests', []) if str(value).strip())
     return ' '.join(terms)[:600]
 
 
-def unverified_comparison(program, profile):
-    """현재 원문의 조건은 사람이 확인해야 한다. 누락은 일치로 간주하지 않는다."""
-    available = [field for field in ('age', 'region', 'employment', 'income_band', 'interests') if profile.get(field) is not None and profile.get(field) != [] and profile.get(field) != '']
-    missing = [field for field in ('age', 'region', 'employment', 'income_band', 'interests') if field not in available]
+def _provided(profile):
+    return [f for f in PROFILE_FIELDS if profile.get(f) not in (None, '')]
+
+
+def eligibility_summary(program, profile):
+    """JA 코드로 걸러진 항목과 코드로 확인할 수 없는 항목을 나눠 알린다."""
+    verified = _provided(profile)
     return {
-        'status': 'unknown',
-        'reason': '사업별 자격 조건과 기준일이 검증된 규칙으로 변환되지 않아 추가 확인이 필요합니다.',
+        'status': 'conditions_matched' if verified else 'no_profile',
+        'verified_fields': verified,
+        'not_provided_fields': [f for f in PROFILE_FIELDS if f not in verified],
+        'unverifiable': list(UNVERIFIABLE),
         'support_target_original': program.get('target_description'),
         'selection_criteria_original': (program.get('source_fields') or {}).get('selection_criteria'),
-        'provided_profile_fields': available,
-        'not_provided_profile_fields': missing,
-        'profile_note': '미입력 항목은 참고용이며 모든 사업에 필수인 것은 아닙니다. 입력값도 아직 자격 판정에 사용하지 않습니다.',
+        'reason': MATCHED_REASON if verified else NO_PROFILE_REASON,
     }
 
 
@@ -53,7 +62,7 @@ def make_recommendation_graph(programs, vectors, embedder, model=None):
 
     def compare(state):
         return {'results': [
-            {**hit, 'eligibility': unverified_comparison(hit['program'], state.get('profile', {}))}
+            {**hit, 'eligibility': eligibility_summary(hit['program'], state.get('profile', {}))}
             for hit in state['results']
         ]}
 
@@ -69,6 +78,7 @@ def make_recommendation_graph(programs, vectors, embedder, model=None):
                 continue
             # 모델에는 사업 근거만 보낸다. 사용자 프로필은 포함하지 않는다.
             facts = {'title': p['title'], 'benefit': (p.get('benefit_description') or '')[:2000], 'status': 'unknown',
+                     'verified_fields': _provided(state.get('profile') or {}),
                      'conditions': [
                          {'field': 'support_target', 'status': 'unknown',
                           'reason': '지원 대상 원문: ' + (p.get('target_description') or '없음')[:2000]},
