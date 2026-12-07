@@ -30,8 +30,8 @@ def make_database_graph(programs, vectors, embedder):
             similarity = float(hit['similarity'])
             if hit['source_id'] not in best or similarity > best[hit['source_id']]['similarity']:
                 best[hit['source_id']] = {'program': row, 'similarity': similarity,
-                           'matched_text': hit['content'], 'status': 'unknown',
-                           'reason': '지원조건 코드와 원문은 아직 자격 규칙으로 검증되지 않아 추가 확인이 필요합니다.'}
+                           'matched_text': hit['content'], 'status': 'conditions_filtered',
+                           'reason': '정부24 지원조건 코드로 거른 결과입니다. 지역·선정기준·기준일은 공고에서 확인하세요.'}
         output = sorted(best.values(), key=lambda r: r['similarity'], reverse=True)[:10]
         return {'results': output, 'skipped': skipped}
     def empty(_state): return {'results': [], 'skipped': 0}

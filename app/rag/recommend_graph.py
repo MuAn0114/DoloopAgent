@@ -20,15 +20,16 @@ class RecommendationState(TypedDict, total=False):
 PROFILE_FIELDS = ('age', 'gender', 'job', 'household', 'income', 'special', 'life')
 UNVERIFIABLE = ['region', 'selection_criteria']
 MATCHED_REASON = '입력한 항목은 정부24 지원조건 코드와 일치합니다. 지역·선정기준·기준일은 공고에서 확인하세요.'
-NO_PROFILE_REASON = '프로필을 입력하지 않아 지원조건 코드로 거르지 않았습니다. 공고에서 자격을 확인하세요.'
+NO_PROFILE_REASON = '자격 항목(나이·성별·직업·가구·소득·특수·생애)을 입력하지 않아 지원조건 코드로 거르지 않았습니다. 공고에서 자격을 확인하세요.'
 
 
 def build_search_query(query, profile):
     """지역·직업·관심 분야는 검색 힌트일 뿐이다. 자격 필터는 검색 그래프의 JA 코드 조건이 맡는다."""
     terms = [query]
     for name in ('region', 'job'):
-        if profile.get(name):
-            terms.append(str(profile[name]).strip())
+        value = str(profile.get(name) or '').strip()
+        if value and not (name == 'job' and value == '해당없음'):
+            terms.append(value)
     terms.extend(str(value).strip() for value in profile.get('interests', []) if str(value).strip())
     return ' '.join(terms)[:600]
 

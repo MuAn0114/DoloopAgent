@@ -53,6 +53,22 @@ class JobQueueIntegration(unittest.TestCase):
         self.assertEqual(stored['target_description'],'기존 대상')
         self.assertEqual(stored['conditions_raw'],[{'JA0110':'19'}])
         self.assertEqual(stored['source_fields'],{'selection_criteria':'기존 기준','service_field':'교육'})
+        # 파생 조건 컬럼도 보존된 조건에서 다시 계산된다.
+        self.assertEqual((stored['age_start'], stored['conditions_status']), (19, 'ok'))
+
+    def test_summary_counts_only_current_model(self):
+        self.programs.upsert_many([self.row], enqueue=True)
+        with connect_db('PROGRAM') as conn:
+            old = conn.execute('''INSERT INTO document_jobs (source_id, source_hash, model_id, status)
+                VALUES (%s,'old-hash','old-model','completed') RETURNING id''', (self.sid,)).fetchone()['id']
+            add = conn.execute('INSERT INTO document_outbox(job_id) VALUES (%s)', (old,))
+            before = conn.execute("SELECT count(*) AS n FROM document_jobs WHERE model_id=%s", (MODEL_ID,)).fetchone()['n']
+        summary = self.queue.summary()
+        self.assertNotIn(old, [j['id'] for j in summary['recent_jobs']])
+        self.assertEqual(sum(summary['counts'].values()), before)
+        with connect_db('PROGRAM') as conn:
+            conn.execute('DELETE FROM document_outbox WHERE job_id=%s', (old,))
+            conn.execute('DELETE FROM document_jobs WHERE id=%s', (old,))
 
     def test_deduplication_and_changed_content(self):
         model = TestEmbedder()

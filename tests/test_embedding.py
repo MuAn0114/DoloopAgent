@@ -30,6 +30,11 @@ class SplitTokensTest(unittest.TestCase):
     def test_short_text_single_chunk(self):
         self.assertEqual(split_tokens(offsets_for(3), 'aa aa aa', 400, 50), ['aa aa aa'])
 
+    def test_rejects_bad_size_or_overlap(self):
+        for size, overlap in ((400, 400), (400, 450), (0, 0), (-5, 0)):
+            with self.assertRaises(ValueError):
+                split_tokens(offsets_for(30), 'x ' * 30, size, overlap)
+
     def test_empty_text_no_chunks(self):
         self.assertEqual(split_tokens([], '', 400, 50), [])
 

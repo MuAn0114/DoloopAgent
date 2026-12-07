@@ -62,7 +62,8 @@ class TwoDbTest(unittest.TestCase):
         graph = make_database_graph(FakePrograms([row]), FakeVectors(hits), FakeEmbedder())
         result = graph.invoke({'query':'가상 검색'})
         self.assertEqual(result['skipped'], 2)
-        self.assertEqual(result['results'][0]['status'], 'unknown')
+        self.assertEqual(result['results'][0]['status'], 'conditions_filtered')
+        self.assertEqual(result['results'][0]['reason'], '정부24 지원조건 코드로 거른 결과입니다. 지역·선정기준·기준일은 공고에서 확인하세요.')
         self.assertEqual(result['results'][0]['program']['source_id'], 'A')
 
     def test_empty_graph_does_not_return_results(self):

@@ -64,5 +64,27 @@ class DeriveConditionsTest(unittest.TestCase):
             self.assertIsNone(one({'JA0101': v})['gender_target'], v)
 
 
+class ConditionRobustnessTest(unittest.TestCase):
+    def test_identical_rows_collapse_to_ok(self):
+        row = {'JA0110': '20', 'JA0111': '39', 'JA0327': 'Y'}
+        r = derive_conditions([dict(row), dict(row)], '개인')
+        self.assertEqual(r['conditions_status'], 'ok')
+        self.assertEqual(r['age_start'], 20)
+        self.assertEqual(r['job_targets'], ['구직자'])
+
+    def test_distinct_rows_stay_ambiguous(self):
+        r = derive_conditions([{'JA0110': '20'}, {'JA0110': '30'}], '개인')
+        self.assertEqual(r['conditions_status'], 'ambiguous')
+        self.assertIsNone(r['age_start'])
+
+    def test_age_accepts_integral_floats_and_strings(self):
+        for v in (19.0, '19.0', ' 19 ', 19):
+            self.assertEqual(one({'JA0110': v})['age_start'], 19, v)
+
+    def test_age_rejects_non_integral_or_non_numeric(self):
+        for v in (19.5, '19.5', 'abc', '', None, True, float('nan'), float('inf'), '1e2x'):
+            self.assertIsNone(one({'JA0110': v})['age_start'], v)
+
+
 if __name__ == '__main__':
     unittest.main()
