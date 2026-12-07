@@ -8,6 +8,7 @@ from app.common.db.csv_import import make_records
 from app.common.db.programs import prepare
 from app.common.vectors.indexer import document_text
 from app.rag.recommend_graph import make_recommendation_graph
+from app.rag.recommend_graph import build_search_query
 from tests.test_two_db import FakeEmbedder, FakePrograms, FakeVectors
 
 
@@ -58,6 +59,16 @@ class RealRecommendationTest(unittest.TestCase):
         self.assertEqual(result['eligibility']['status'], 'conditions_matched')
         self.assertEqual(result['eligibility']['selection_criteria_original'], '기관 심사')
         self.assertNotIn('experimental_llm_explanation', result)
+
+    def test_no_profile_reason_text(self):
+        row = example()
+        output = make_recommendation_graph(*components(row), None).invoke({'query': '주거', 'profile': {}})
+        self.assertEqual(output['results'][0]['eligibility']['reason'],
+                         '자격 항목(나이·성별·직업·가구·소득·특수·생애)을 입력하지 않아 지원조건 코드로 거르지 않았습니다. 공고에서 자격을 확인하세요.')
+
+    def test_search_query_skips_none_job_value(self):
+        self.assertEqual(build_search_query('주거', {'job': '해당없음', 'region': '서울'}), '주거 서울')
+        self.assertEqual(build_search_query('주거', {'job': '구직자'}), '주거 구직자')
 
     def test_no_results_never_calls_model(self):
         class NoModel:

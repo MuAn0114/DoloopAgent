@@ -13,6 +13,8 @@ QUERY_PREFIX = 'query: '
 
 def split_tokens(offsets, text, size, overlap):
     """토큰 오프셋 기준으로 size 토큰씩, overlap 토큰을 겹쳐 글을 나눈다."""
+    if size <= 0 or overlap >= size:
+        raise ValueError('조각 크기는 양수이고 겹침은 크기보다 작아야 합니다.')
     if not offsets: return []
     parts, start = [], 0
     while start < len(offsets):

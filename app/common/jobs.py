@@ -116,16 +116,19 @@ class JobQueue:
         with connect_db('PROGRAM') as conn:
             counts = {r['status']: r['n'] for r in conn.execute('''SELECT
                 CASE WHEN status='pending' AND attempts > 0 THEN 'retrying' ELSE status END AS status,
-                count(*) AS n FROM document_jobs GROUP BY 1''').fetchall()}
+                count(*) AS n FROM document_jobs WHERE model_id=%s GROUP BY 1''',
+                (MODEL_ID,)).fetchall()}
             recent = conn.execute('''SELECT id, source_id, status, attempts, max_attempts, outcome, last_error,
-                updated_at, available_at FROM document_jobs ORDER BY updated_at DESC,id DESC LIMIT 20''').fetchall()
+                updated_at, available_at FROM document_jobs WHERE model_id=%s
+                ORDER BY updated_at DESC,id DESC LIMIT 20''', (MODEL_ID,)).fetchall()
             workers = conn.execute('''SELECT worker_id, last_seen, last_seen > now()-interval '60 seconds' AS recently_seen
                 FROM document_worker_heartbeats ORDER BY last_seen DESC LIMIT 10''').fetchall()
             relays = conn.execute('''SELECT relay_id,last_seen,last_seen > now()-interval '60 seconds' AS recently_seen
                 FROM document_relay_heartbeats ORDER BY last_seen DESC LIMIT 10''').fetchall()
             outbox = conn.execute(f'''SELECT count(*) AS due_count, min(o.next_publish_at) AS oldest_due_at
                 FROM document_outbox o JOIN document_jobs j ON j.id=o.job_id
-                WHERE o.next_publish_at<=now() AND {CLAIMABLE}''').fetchone()
+                WHERE o.next_publish_at<=now() AND j.model_id=%s AND {CLAIMABLE}''',
+                (MODEL_ID,)).fetchone()
         return {'counts': counts, 'recent_jobs': recent, 'workers': workers, 'relays': relays,
                 'outbox': outbox,
                 'notice': '작업 상태는 지원사업 DB에 보관됩니다. Worker의 최근 갱신 시각은 생존을 보장하지 않습니다.'}

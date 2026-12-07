@@ -38,10 +38,17 @@ def _age(v):
         return None
     if isinstance(v, int):
         return v
+    if isinstance(v, float):
+        return int(v) if v.is_integer() else None  # nan·inf는 is_integer가 거짓
     try:
         return int(str(v).strip())
     except ValueError:
+        pass
+    try:
+        f = float(str(v).strip())
+    except ValueError:
         return None
+    return int(f) if f.is_integer() else None
 
 
 def _group(row, pairs):
@@ -57,14 +64,18 @@ def _partial(row, codes):
 
 def derive_conditions(conditions_raw, user_type):
     """JA 조건 행 목록과 user_type으로 CONDITION_COLUMNS 값을 계산한다."""
-    n = len(conditions_raw or [])
+    rows = []
+    for r in conditions_raw or []:
+        if r not in rows:  # 같은 행이 반복되면 한 행으로 본다
+            rows.append(r)
+    n = len(rows)
     out = dict.fromkeys(CONDITION_COLUMNS)
     out['business_only'] = False
     out['personal_target'] = None if user_type is None else '개인' in user_type
     out['conditions_status'] = 'missing' if n == 0 else 'ambiguous' if n > 1 else 'ok'
     if n != 1:
         return out
-    row = conditions_raw[0]
+    row = rows[0]
     male, female = _yes(row.get('JA0101')), _yes(row.get('JA0102'))
     out.update(
         age_start=_age(row.get('JA0110')),
