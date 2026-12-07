@@ -8,8 +8,9 @@ class FakePrograms:
     def __init__(self, rows): self.rows = rows
     def get_many(self, ids): return {r['source_id']:r for r in self.rows if r['source_id'] in ids}
 class FakeEmbedder:
-    def embed(self, texts): return [[0.1] * 384 for _ in texts]
     def chunks(self, text): return [text]
+    def embed_passages(self, texts): return [[0.1] * 384 for _ in texts]
+    def embed_query(self, text): return [0.1] * 384
 class FakeVectors:
     def __init__(self, hits=None): self.hits, self.hashes = hits or [], {}
     def current_hash(self, sid, model): return self.hashes.get(sid)

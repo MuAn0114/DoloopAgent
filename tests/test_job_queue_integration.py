@@ -17,7 +17,7 @@ from tests.support import DbQueue
 class TestEmbedder:
     def __init__(self): self.calls = 0
     def chunks(self, text): return [text]
-    def embed(self, chunks):
+    def embed_passages(self, chunks):
         self.calls += 1
         return [[1.0] + [0.0] * 383 for _ in chunks]
 
@@ -76,9 +76,9 @@ class JobQueueIntegration(unittest.TestCase):
         newer = {**self.row, 'title': '가상 변경 버전'}
         outer = self
         class ChangesDuringEmbedding(TestEmbedder):
-            def embed(self, chunks):
+            def embed_passages(self, chunks):
                 outer.programs.upsert_many([newer], enqueue=True)
-                return super().embed(chunks)
+                return super().embed_passages(chunks)
         embedder = ChangesDuringEmbedding()
         self.assertEqual(work_once(self.queue, self.programs, self.vectors, 'test-a', lambda: embedder), 'superseded')
         self.assertIsNone(self.vectors.current_hash(self.sid, MODEL_ID))
@@ -99,7 +99,7 @@ class JobQueueIntegration(unittest.TestCase):
     def test_failure_retry_limit_and_manual_retry(self):
         self.programs.upsert_many([self.row], enqueue=True)
         class Broken(TestEmbedder):
-            def embed(self, chunks): raise RuntimeError('FAKE_SECRET')
+            def embed_passages(self, chunks): raise RuntimeError('FAKE_SECRET')
         for attempt in range(1, 4):
             status = work_once(self.queue, self.programs, self.vectors, 'retry-test', lambda: Broken())
             self.assertEqual(status, 'failed' if attempt == 3 else 'pending')

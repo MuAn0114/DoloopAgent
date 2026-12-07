@@ -128,7 +128,7 @@ from app.common.db.programs import ProgramStore
 from app.common.vectors.store import VectorStore
 class Slow:
  def chunks(self, text): return [text]
- def embed(self, chunks): time.sleep(60); return [[1.0]+[0.0]*383 for _ in chunks]
+ def embed_passages(self, chunks): time.sleep(60); return [[1.0]+[0.0]*383 for _ in chunks]
 work_once(RedisJobQueue(JobQueue(10),connect_redis()),ProgramStore(),VectorStore(),'killed-worker',lambda:Slow())
 '''
         process=subprocess.Popen([sys.executable,'-c',code],env=os.environ.copy(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

@@ -31,7 +31,7 @@ class RealRecommendationTest(unittest.TestCase):
         self.assertEqual(row['source_fields']['application_method'], '방문 신청')
         self.assertEqual(row['source_fields']['selection_criteria'], '기관 심사')
         self.assertEqual(row['conditions_raw'], [{'JA0110': '19'}])
-        self.assertIn('선정 기준: 기관 심사', document_text(row))
+        self.assertNotIn('기관 심사', document_text(row))
         modified = prepare({**row, 'source_fields': {**row['source_fields'], 'selection_criteria': '새 기준'}})
         self.assertEqual(row['content_hash'], modified['content_hash'])
         changed_url = prepare({**row, 'source_url': 'https://example.org/'})

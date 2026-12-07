@@ -1,10 +1,9 @@
-"""Worker가 임베딩할 사업 원문을 구성한다."""
+"""Worker가 임베딩할 사업 원문을 구성한다. content_hash의 EMBED_FIELDS와 같은 다섯 필드만 쓴다."""
 
 
 def document_text(row):
-    basic = [(label, row.get(key)) for key,label in
-      [('title','사업명'), ('organization','기관'), ('target_description','지원 대상'), ('benefit_description','지원 내용')]
-    ]
     fields = row.get('source_fields') or {}
-    extra = [(label, fields.get(key)) for key, label in [('purpose_summary','사업 목적'), ('selection_criteria','선정 기준'), ('service_field','분야')]]
-    return '\n'.join(f'{label}: {value}' for label, value in basic + extra if value)
+    parts = [('사업명', row.get('title')), ('서비스분야', fields.get('service_field')),
+             ('서비스목적요약', fields.get('purpose_summary')),
+             ('지원대상', row.get('target_description')), ('지원내용', row.get('benefit_description'))]
+    return '\n'.join(f'{label}: {value}' for label, value in parts if value)
