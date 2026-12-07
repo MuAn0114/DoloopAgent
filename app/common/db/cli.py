@@ -11,9 +11,13 @@ def main():
     imp = sub.add_parser('import-csv')
     imp.add_argument('--public', required=True); imp.add_argument('--conditions', required=True)
     idx = sub.add_parser('index'); idx.add_argument('--limit', type=int, default=20)
+    bf = sub.add_parser('backfill'); bf.add_argument('--limit', type=int, default=500); bf.add_argument('--all', action='store_true')
     args = parser.parse_args()
     if args.command == 'init':
         initialize(); result = {'status': 'ok'}
+    elif args.command == 'backfill':
+        from app.common.db.programs import ProgramStore
+        result = ProgramStore().backfill(None if args.all else args.limit)
     elif args.command == 'import-csv': result = import_csv(args.public, args.conditions)
     else:
         # 기존 index 명령도 실제 임베딩은 Worker에 맡긴다.

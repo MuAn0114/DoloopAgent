@@ -33,19 +33,20 @@ class RealRecommendationTest(unittest.TestCase):
         self.assertEqual(row['conditions_raw'], [{'JA0110': '19'}])
         self.assertIn('선정 기준: 기관 심사', document_text(row))
         modified = prepare({**row, 'source_fields': {**row['source_fields'], 'selection_criteria': '새 기준'}})
-        self.assertNotEqual(row['content_hash'], modified['content_hash'])
+        self.assertEqual(row['content_hash'], modified['content_hash'])
         changed_url = prepare({**row, 'source_url': 'https://example.org/'})
         self.assertEqual(row['content_hash'], changed_url['content_hash'])
 
     def test_api_normalization_keeps_documented_fields_and_prefers_detail(self):
         from app.collector.normalize import normalize
-        listed = [{'서비스ID': 'A', '서비스명': '가상', '서비스목적요약': '목적', '신청방법': '목록 방법'}]
+        listed = [{'서비스ID': 'A', '서비스명': '가상', '서비스목적요약': '목적', '신청방법': '목록 방법', '사용자구분': '개인'}]
         details = [{'서비스ID': 'A', '선정기준': '상세 기준', '신청방법': '상세 방법'}]
         programs, rejected = normalize(listed, details, [])
         self.assertEqual(rejected, [])
         self.assertEqual(programs[0].source_fields['purpose_summary'], '목적')
         self.assertEqual(programs[0].source_fields['selection_criteria'], '상세 기준')
         self.assertEqual(programs[0].source_fields['application_method'], '상세 방법')
+        self.assertEqual(programs[0].source_fields['user_type'], '개인')
 
     def test_graph_does_not_interpret_codes_or_call_model_by_default(self):
         class NoModel:

@@ -65,6 +65,18 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 );
 CREATE INDEX IF NOT EXISTS user_sessions_user_idx ON user_sessions(user_id);
 INSERT INTO schema_version VALUES (5) ON CONFLICT DO NOTHING;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS age_start integer;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS age_end integer;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS gender_target text;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS income_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS job_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS hh_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS special_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS life_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS business_only boolean NOT NULL DEFAULT false;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS personal_target boolean;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS conditions_status text;
+INSERT INTO schema_version VALUES (6) ON CONFLICT DO NOTHING;
 '''
 VECTOR_SCHEMA = '''
 CREATE EXTENSION IF NOT EXISTS vector;

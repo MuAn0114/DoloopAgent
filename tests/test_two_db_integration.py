@@ -36,3 +36,53 @@ class TwoDbIntegration(unittest.TestCase):
         finally:
             with connect_db('VECTOR') as conn: conn.execute('DELETE FROM document_vectors WHERE source_id=%s', (sid,))
             with connect_db('PROGRAM') as conn: conn.execute('DELETE FROM programs WHERE source_id=%s', (sid,))
+
+
+def _cleanup(*sids):
+    with connect_db('VECTOR') as conn: conn.execute('DELETE FROM document_vectors WHERE source_id = ANY(%s)', (list(sids),))
+    with connect_db('PROGRAM') as conn:
+        conn.execute('DELETE FROM document_jobs WHERE source_id = ANY(%s)', (list(sids),))
+        conn.execute('DELETE FROM programs WHERE source_id = ANY(%s)', (list(sids),))
+
+
+@unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1', '별도 DB가 필요합니다')
+class EligibilityColumnsIntegration(unittest.TestCase):
+    def setUp(self):
+        initialize()
+        self.sid = 'test-' + uuid4().hex
+        self.row = {'source_id': self.sid, 'title': '가상 사업', 'origin': 'test',
+                    'conditions_raw': [{'JA0110': '20', 'JA0327': 'Y'}], 'source_fields': {'user_type': '개인'}}
+        self.addCleanup(_cleanup, self.sid)
+
+    def test_upsert_refreshes_derived_columns_when_record_unchanged(self):
+        store = ProgramStore()
+        store.upsert_many([self.row])
+        good = store.get_many([self.sid])[self.sid]
+        self.assertEqual(good['job_targets'], ['구직자'])
+        with connect_db('PROGRAM') as conn:
+            conn.execute("UPDATE programs SET content_hash='old', job_targets=NULL WHERE source_id=%s", (self.sid,))
+        self.assertEqual(store.upsert_many([self.row])['unchanged'], 1)
+        fixed = store.get_many([self.sid])[self.sid]
+        self.assertEqual(fixed['content_hash'], good['content_hash'])
+        self.assertEqual(fixed['job_targets'], ['구직자'])
+
+    def test_condition_only_change_does_not_requeue(self):
+        store = ProgramStore()
+        stats = store.upsert_many([self.row], enqueue=True)
+        self.assertEqual(stats['queue']['registered'], 1)
+        with connect_db('PROGRAM') as conn:
+            conn.execute("UPDATE document_jobs SET status='completed' WHERE source_id=%s", (self.sid,))
+        stats = store.upsert_many([{**self.row, 'conditions_raw': [{'JA0110': '30'}]}], enqueue=True)
+        self.assertEqual(stats['queue']['registered'], 0)
+        self.assertEqual(stats['updated'], 1)
+        self.assertEqual(store.get_many([self.sid])[self.sid]['age_start'], 30)
+
+    def test_backfill_idempotent(self):
+        store = ProgramStore()
+        store.upsert_many([self.row])
+        with connect_db('PROGRAM') as conn:
+            conn.execute("UPDATE programs SET age_start=NULL WHERE source_id=%s", (self.sid,))
+        first = store.backfill(None)
+        self.assertGreaterEqual(first['changed'], 1)
+        self.assertEqual(store.get_many([self.sid])[self.sid]['age_start'], 20)
+        self.assertEqual(store.backfill(None)['changed'], 0)

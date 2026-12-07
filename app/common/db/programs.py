@@ -5,10 +5,12 @@ from datetime import date
 import json
 from psycopg.types.json import Jsonb
 from app.common.db.connection import connect_db
+from app.common.conditions import CONDITION_COLUMNS, derive_conditions
 
 FIELDS = ('source_id','title','organization','target_description','benefit_description','application_period','source_url','source_updated_at','collected_at','origin','conditions_raw','source_fields')
-TEXT_FIELDS = ('title','organization','target_description','benefit_description')
-SEARCH_EXTRA_FIELDS = ('purpose_summary', 'selection_criteria', 'service_field')
+# 임베딩 문서에 들어가는 필드만 content_hash에 반영한다. 자격 조건은 컬럼으로 필터링한다.
+EMBED_FIELDS = ('title', 'service_field', 'purpose_summary', 'target_description', 'benefit_description')
+DERIVED_COLUMNS = ('content_hash',) + CONDITION_COLUMNS
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -20,15 +22,21 @@ def prepare(record):
     row['conditions_raw'] = row['conditions_raw'] or []
     row['source_fields'] = {k: v for k, v in (row['source_fields'] or {}).items() if v is not None and v != ''}
     row['origin'] = row['origin'] or 'unknown'
-    search_text = {key: row[key] for key in TEXT_FIELDS}
-    # 새 필드가 없으면 기존 인덱스 해시와 호환된다.
-    search_text.update({key: row['source_fields'][key] for key in SEARCH_EXTRA_FIELDS if row['source_fields'].get(key)})
-    row['content_hash'] = digest(search_text)
+    embed = {**row['source_fields'], **{k: row[k] for k in ('title', 'target_description', 'benefit_description')}}
+    row['content_hash'] = digest({k: embed[k] for k in EMBED_FIELDS if embed.get(k)})
+    row.update(derive_conditions(row['conditions_raw'], row['source_fields'].get('user_type')))
     record_data = {key: row[key] for key in FIELDS if key not in ('collected_at', 'origin')}
     if not row['source_fields']:
         record_data.pop('source_fields')
     row['record_hash'] = digest(record_data)
     return row
+
+def _differs(old, row):
+    return any(old.get(c) != row[c] for c in DERIVED_COLUMNS)
+
+def _update_derived(conn, source_id, row):
+    sets = ','.join(f'{c}=%({c})s' for c in DERIVED_COLUMNS)
+    conn.execute(f'UPDATE programs SET {sets} WHERE source_id=%(source_id)s', {**row, 'source_id': source_id})
 
 class ProgramStore:
     def upsert_many(self, records, enqueue=False, preserve_missing=False):
@@ -55,24 +63,43 @@ class ProgramStore:
                     # 내용은 그대로여도 마지막으로 확인한 데이터 경로와 시각은 갱신한다.
                     conn.execute('UPDATE programs SET origin=%s, imported_at=now(), collected_at=COALESCE(%s,collected_at) WHERE source_id=%s',
                                  (row['origin'], row['collected_at'], row['source_id']))
+                    if _differs(old, row): _update_derived(conn, row['source_id'], row)
                     stats['unchanged'] += 1
                 else:
                     values = {**row, 'conditions_raw': Jsonb(row['conditions_raw']), 'source_fields': Jsonb(row['source_fields'])}
                     conn.execute('''INSERT INTO programs
-                  (source_id,title,organization,target_description,benefit_description,application_period,source_url,source_updated_at,collected_at,origin,conditions_raw,source_fields,content_hash,record_hash)
-                  VALUES (%(source_id)s,%(title)s,%(organization)s,%(target_description)s,%(benefit_description)s,%(application_period)s,%(source_url)s,%(source_updated_at)s,%(collected_at)s,%(origin)s,%(conditions_raw)s,%(source_fields)s,%(content_hash)s,%(record_hash)s)
+                  (source_id,title,organization,target_description,benefit_description,application_period,source_url,source_updated_at,collected_at,origin,conditions_raw,source_fields,content_hash,record_hash,age_start,age_end,gender_target,income_targets,job_targets,hh_targets,special_targets,life_targets,business_only,personal_target,conditions_status)
+                  VALUES (%(source_id)s,%(title)s,%(organization)s,%(target_description)s,%(benefit_description)s,%(application_period)s,%(source_url)s,%(source_updated_at)s,%(collected_at)s,%(origin)s,%(conditions_raw)s,%(source_fields)s,%(content_hash)s,%(record_hash)s,%(age_start)s,%(age_end)s,%(gender_target)s,%(income_targets)s,%(job_targets)s,%(hh_targets)s,%(special_targets)s,%(life_targets)s,%(business_only)s,%(personal_target)s,%(conditions_status)s)
                   ON CONFLICT (source_id) DO UPDATE SET title=EXCLUDED.title, organization=EXCLUDED.organization,
                   target_description=EXCLUDED.target_description, benefit_description=EXCLUDED.benefit_description,
                   application_period=EXCLUDED.application_period, source_url=EXCLUDED.source_url,
                   source_updated_at=EXCLUDED.source_updated_at, collected_at=EXCLUDED.collected_at,
                   imported_at=now(), origin=EXCLUDED.origin, conditions_raw=EXCLUDED.conditions_raw, source_fields=EXCLUDED.source_fields,
-                  content_hash=EXCLUDED.content_hash, record_hash=EXCLUDED.record_hash''', values)
+                  content_hash=EXCLUDED.content_hash, record_hash=EXCLUDED.record_hash,
+                  age_start=EXCLUDED.age_start, age_end=EXCLUDED.age_end, gender_target=EXCLUDED.gender_target, income_targets=EXCLUDED.income_targets, job_targets=EXCLUDED.job_targets, hh_targets=EXCLUDED.hh_targets, special_targets=EXCLUDED.special_targets, life_targets=EXCLUDED.life_targets, business_only=EXCLUDED.business_only, personal_target=EXCLUDED.personal_target, conditions_status=EXCLUDED.conditions_status''', values)
                     stats['updated' if old else 'new'] += 1
                 if enqueue:
                     changed = old is None or old['content_hash'] != row['content_hash']
                     registered = enqueue_job(conn, row['source_id'], row['content_hash'], MODEL_ID, changed)
                     stats['queue']['registered' if registered else 'already_registered'] += 1
         return stats
+
+    def backfill(self, limit=500, after=None):
+        """저장된 원문으로 content_hash와 조건 컬럼을 다시 계산한다. 작업 큐와 벡터는 건드리지 않는다."""
+        scanned = changed = 0
+        while True:
+            with connect_db('PROGRAM') as conn:
+                rows = conn.execute('SELECT * FROM programs WHERE (%s::text IS NULL OR source_id > %s) ORDER BY source_id LIMIT %s FOR UPDATE',
+                                    (after, after, limit if limit is not None else 500)).fetchall()
+                for old in rows:
+                    new = prepare(old)
+                    if _differs(old, new):
+                        _update_derived(conn, old['source_id'], new)
+                        changed += 1
+            scanned += len(rows)
+            if rows: after = rows[-1]['source_id']
+            if limit is not None or len(rows) < 500: break
+        return {'scanned': scanned, 'changed': changed, 'last_id': after}
 
     def list(self, limit=20):
         with connect_db('PROGRAM') as conn:
