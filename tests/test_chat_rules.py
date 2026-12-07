@@ -32,6 +32,15 @@ class ChatRulesTest(unittest.TestCase):
         self.assertEqual(got['life'], '출산/입양')
         self.assertIn('임신·출산', got['interests'])
 
+    def test_particle_strip_keeps_short_words(self):
+        self.assertIn('아이', extract('아이 돌봄 지원')['topic'])
+        self.assertTrue(extract('청년이 받을 수 있는 거')['topic'].startswith('청년'))
+
+    def test_no_substring_false_positives(self):
+        self.assertNotIn('household', extract('1인당 지원금')['set'])
+        self.assertNotIn('job', extract('직장어린이집')['set'])
+        self.assertEqual(extract('1인가구')['set']['household'], '1인가구')
+
     def test_clear_is_empty(self):
         self.assertEqual(extract('서울')['clear'], [])
 
