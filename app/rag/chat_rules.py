@@ -22,9 +22,9 @@ def _add(keywords, field, value):
 _add(('남자', '남성'), 'gender', '남')
 _add(('여자', '여성'), 'gender', '여')
 _add(('구직', '취준', '취업 준비', '백수'), 'job', '구직자')
-_add(('직장', '회사원', '재직'), 'job', '직장인')
+_add(('직장 다니', '회사원', '재직'), 'job', '직장인')
 _add([name for name in JOB_VALUES if name != '해당없음'], 'job', None)
-_add(('혼자 살아', '혼자 살', '1인'), 'household', '1인가구')
+_add(('혼자 살아', '혼자 살', '1인가구'), 'household', '1인가구')
 _add(('한부모',), 'household', '한부모가정')
 _add(('다자녀',), 'household', '다자녀가구')
 _add(('무주택',), 'household', '무주택세대')
@@ -72,7 +72,7 @@ def extract(message: str) -> dict:
     for token in re.sub(r'[^\w]', ' ', text).split():
         if token in _STOPWORDS:
             continue
-        if token.endswith(_PARTICLES):
+        if len(token) >= 3 and token.endswith(_PARTICLES):
             token = token[:-1]
         if token and token not in _STOPWORDS:
             words.append(token)
