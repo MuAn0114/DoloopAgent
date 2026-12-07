@@ -28,12 +28,34 @@ class AccountsDbTest(unittest.TestCase):
         store.create_session(uid, f'tok-{self.tag}', 14)
         self.assertEqual(store.user_for_session(f'tok-{self.tag}')['email'], email)
         self.assertIsNone(store.get_profile(uid))
-        profile = {'age': 30, 'region': '부산', 'employment': '재직자', 'income_band': None, 'interests': ['보건·의료']}
+        profile = {'age': 30, 'gender': '여', 'job': '직장인', 'household': None, 'income': '0~50%', 'special': '해당없음',
+                   'life': None, 'region': '부산', 'interests': ['보건·의료']}
         store.save_profile(uid, profile)
         store.save_profile(uid, {**profile, 'age': 31})
         self.assertEqual(store.get_profile(uid), {**profile, 'age': 31})
         store.delete_session(f'tok-{self.tag}')
         self.assertIsNone(store.user_for_session(f'tok-{self.tag}'))
+
+    def test_profile_migration_runs_once(self):
+        from app.common.db.connection import connect_db
+        from app.common.db.schema import initialize
+        from app.common.db.users import UserStore
+        store = UserStore(); uid = store.create(f'mig-{self.tag}@example.com', 'hash')
+        try:
+            with connect_db('PROGRAM') as conn:
+                conn.execute('DELETE FROM schema_version WHERE version=7')
+                conn.execute("INSERT INTO user_profiles(user_id, employment, income_band) VALUES (%s,%s,%s)",
+                             (uid, '재직자', '기준 중위소득 50% 이하'))
+            initialize()
+            got = store.get_profile(uid)
+            self.assertEqual((got['job'], got['income']), ('직장인', '0~50%'))
+            with connect_db('PROGRAM') as conn:
+                conn.execute('UPDATE user_profiles SET job=NULL, income=NULL WHERE user_id=%s', (uid,))
+            initialize()
+            got = store.get_profile(uid)
+            self.assertEqual((got['job'], got['income']), (None, None))
+        finally:
+            initialize()
 
     def test_expired_session_is_rejected(self):
         from app.common.db.users import UserStore

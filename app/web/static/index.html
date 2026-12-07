@@ -201,9 +201,13 @@
   <template id="profile-template">
     <div class="field-grid">
       <label class="field"><span>나이</span><input name="age" type="number" min="0" max="120" inputmode="numeric" placeholder="예: 27"></label>
+      <label class="field"><span>성별</span><select name="gender"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>직업</span><select name="job"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>가구 형태</span><select name="household"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>소득 구간</span><select name="income"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>특수 대상</span><select name="special"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>생애 단계</span><select name="life"><option value="">선택 안 함</option></select></label>
       <label class="field"><span>거주 지역</span><select name="region"><option value="">선택 안 함</option></select></label>
-      <label class="field span-2"><span>현재 상태</span><select name="employment"><option value="">선택 안 함</option></select></label>
-      <label class="field span-2"><span>소득 구간</span><select name="income_band"><option value="">선택 안 함</option></select></label>
     </div>
     <fieldset class="chip-field"><legend>관심 분야 <small>여러 개 선택할 수 있어요</small></legend><div class="chip-group" data-interests></div></fieldset>
   </template>

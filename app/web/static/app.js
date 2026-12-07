@@ -133,14 +133,16 @@ async function api(url, options = {}) {
 }
 const send = (url, method, body) => api(url, {method, body: JSON.stringify(body)});
 
+const SELECT_FIELDS = ['gender', 'job', 'household', 'income', 'special', 'life', 'region'];
+const optionLabel = (name, value) => value === '해당없음' ? '해당 없음' : name === 'income' ? `기준 중위소득 ${value}` : value;
 // 프로필 입력칸: 하나의 template과 백엔드 선택지로 세 화면(검색·온보딩·마이페이지)을 만든다.
 function mountProfileFields() {
   const template = $('profile-template');
   document.querySelectorAll('[data-profile-fields]').forEach((mount) => {
     mount.replaceChildren(template.content.cloneNode(true));
-    for (const name of ['region', 'employment', 'income_band']) {
+    for (const name of SELECT_FIELDS) {
       const select = mount.querySelector(`select[name="${name}"]`);
-      for (const value of state.options[name]) select.append(new Option(value, value));
+      for (const value of state.options[name] || []) select.append(new Option(optionLabel(name, value), value));
     }
     const group = mount.querySelector('[data-interests]');
     for (const value of state.options.interests) {
@@ -152,16 +154,19 @@ function mountProfileFields() {
 function readProfile(form) {
   const v = (name) => form.querySelector(`[name="${name}"]`).value || null;
   const age = form.querySelector('[name="age"]').value;
-  return {age: age === '' ? null : Number(age), region: v('region'), employment: v('employment'), income_band: v('income_band'),
+  const profile = {age: age === '' ? null : Number(age)};
+  for (const name of SELECT_FIELDS) profile[name] = v(name);
+  return {...profile,
     interests: [...form.querySelectorAll('input[name="interests"]:checked')].map((input) => input.value)};
 }
 function fillProfile(form, profile) {
   const p = profile || {};
   form.querySelector('[name="age"]').value = p.age ?? '';
-  for (const name of ['region', 'employment', 'income_band']) form.querySelector(`[name="${name}"]`).value = p[name] || '';
+  for (const name of SELECT_FIELDS) form.querySelector(`[name="${name}"]`).value = p[name] || '';
   form.querySelectorAll('input[name="interests"]').forEach((input) => { input.checked = (p.interests || []).includes(input.value); });
 }
-const profileTerms = (p) => p ? [p.age != null ? `${p.age}세` : null, p.region, p.employment, p.income_band, ...(p.interests || [])].filter(Boolean) : [];
+const profileTerms = (p) => p ? [p.age != null ? `${p.age}세` : null, ...SELECT_FIELDS.map((name) => p[name] && optionLabel(name, p[name])), ...(p.interests || [])].filter(Boolean) : [];
+const hasProfile = (p) => Boolean(p) && (p.age != null || SELECT_FIELDS.some((name) => p[name]) || (p.interests || []).length > 0);
 
 function renderAuth() {
   const member = Boolean(state.user);
@@ -188,13 +193,13 @@ function compactCard(row) {
   card.append(meta); return card;
 }
 async function loadForYou() {
-  const terms = [state.profile?.region, state.profile?.employment, ...(state.profile?.interests || [])].filter(Boolean);
+  const terms = profileTerms(state.profile), hint = [state.profile?.region, ...(state.profile?.interests || [])].filter(Boolean);
   const box = $('for-you-results'); box.replaceChildren();
-  if (!terms.length) { $('for-you-message').textContent = '마이페이지에서 지역·상태·관심 분야를 저장하면 맞춤 사업을 보여드려요.'; return; }
+  if (!hasProfile(state.profile)) { $('for-you-message').textContent = '마이페이지에서 나이·직업·소득·지역·관심 분야 등 프로필을 저장하면 맞춤 사업을 보여드려요.'; return; }
   $('for-you-message').textContent = '불러오는 중이에요.';
   try {
     // 홈에서는 외부 AI를 부르지 않는 의미 검색만 쓴다.
-    const data = await send('/database/search', 'POST', {query: terms.join(' ')});
+    const data = await send('/database/search', 'POST', {query: hint.join(' ') || '지원 사업', profile: state.profile});
     const rows = (data.results || []).slice(0, 6);
     $('for-you-message').textContent = rows.length ? `${terms.join(' · ')} 조건과 관련 있는 사업이에요. 신청 자격은 공고에서 확인하세요.` : '관련 사업을 찾지 못했어요.';
     rows.forEach((row) => box.append(compactCard(row)));
@@ -324,7 +329,7 @@ function route() {
 
 (async function init() {
   try { state.options = await api('/profile/options'); }
-  catch (_) { state.options = {region: [], employment: [], income_band: [], interests: []}; }
+  catch (_) { state.options = {gender: [], job: [], household: [], income: [], special: [], life: [], region: [], interests: []}; }
   try { const me = await api('/auth/me'); state.user = me.user; state.profile = me.profile; } catch (_) {}
   mountProfileFields(); renderFieldTiles(); renderAuth();
   window.addEventListener('hashchange', route); route();

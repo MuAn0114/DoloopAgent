@@ -77,6 +77,21 @@ ALTER TABLE programs ADD COLUMN IF NOT EXISTS business_only boolean NOT NULL DEF
 ALTER TABLE programs ADD COLUMN IF NOT EXISTS personal_target boolean;
 ALTER TABLE programs ADD COLUMN IF NOT EXISTS conditions_status text;
 INSERT INTO schema_version VALUES (6) ON CONFLICT DO NOTHING;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS job text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS household text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS income text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS special text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS life text;
+-- 예전 값(employment·income_band)을 새 필드로 한 번만 옮긴다. 옛 컬럼은 남긴다.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_version WHERE version=7) THEN
+    UPDATE user_profiles SET job = CASE employment WHEN '재직자' THEN '직장인' WHEN '구직자' THEN '구직자'
+      WHEN '대학생·대학원생' THEN '대학생' END WHERE job IS NULL AND employment IS NOT NULL;
+    UPDATE user_profiles SET income = '0~50%' WHERE income_band = '기준 중위소득 50% 이하' AND income IS NULL;
+  END IF;
+END $$;
+INSERT INTO schema_version VALUES (7) ON CONFLICT DO NOTHING;
 '''
 VECTOR_SCHEMA = '''
 CREATE EXTENSION IF NOT EXISTS vector;
