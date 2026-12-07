@@ -32,7 +32,9 @@ class SplitServicesTest(unittest.TestCase):
             client=TestClient(gateway_app(httpx.MockTransport(handler)))
             self.assertEqual(client.post('/ingestion/direct').json()['status'],'complete')
             self.assertEqual(client.post('/database/recommend',json={'query':'지원'}).json()['results'],[])
-            self.assertEqual([x[0] for x in seen],['http://collector:3001/ingestion/direct','http://langgraph:3002/database/recommend'])
+            self.assertEqual(client.post('/chat',json={'messages':[{'role':'user','content':'주거'}]}).json()['results'],[])
+            self.assertEqual([x[0] for x in seen],['http://collector:3001/ingestion/direct','http://langgraph:3002/database/recommend','http://langgraph:3002/chat'])
+            self.assertEqual(client.post('/chat',headers={'Origin':'https://other.example'},json={'messages':[]}).status_code,403)
             self.assertEqual(client.post('/database/recommend',headers={'Origin':'https://other.example'},json={'query':'지원'}).status_code,403)
             with patch.dict(os.environ,{'LANGGRAPH_URL':'http://down:1'}):
                 error=client.post('/database/recommend',json={'query':'개인정보'});self.assertEqual(error.status_code,503)

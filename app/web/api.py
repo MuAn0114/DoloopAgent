@@ -115,6 +115,10 @@ def create_app(transport=None, users=None, programs=None):
     async def recommend(request: Request):
         return await proxy(request, 'LANGGRAPH_URL', '/database/recommend')
 
+    @app.post('/chat')
+    async def chat(request: Request):
+        return await proxy(request, 'LANGGRAPH_URL', '/chat')
+
     return app
 
 
