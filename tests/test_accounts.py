@@ -102,13 +102,14 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(self.client.get('/me/profile').status_code, 401)
         self.assertEqual(self.client.put('/me/profile', json={'region': '서울'}).status_code, 401)
         self.signup()
-        profile = {'age': 27, 'region': '서울', 'employment': '구직자', 'income_band': '잘 모름', 'interests': ['고용·창업']}
+        profile = {'age': 27, 'gender': '여', 'job': '구직자', 'income': '0~50%', 'region': '서울', 'interests': ['고용·창업']}
         self.assertEqual(self.client.put('/me/profile', json=profile).status_code, 200)
-        self.assertEqual(self.client.get('/me/profile').json()['profile'], profile)
+        saved = self.client.get('/me/profile').json()['profile']
+        self.assertEqual({k: v for k, v in saved.items() if v not in (None, [])}, profile)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'region': '화성'}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'interests': ['임의']}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'age': 200}).status_code, 422)
-        self.assertEqual(self.client.get('/me/profile').json()['profile'], profile)
+        self.assertEqual(self.client.get('/me/profile').json()['profile'], saved)
 
     def test_home_program_endpoints(self):
         self.assertEqual(self.client.get('/programs/by-field', params={'field': '주거·자립'}).json()['results'][0]['field'], '주거·자립')

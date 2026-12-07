@@ -12,6 +12,7 @@ from app.common.profile_options import RecommendationProfile
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=300)
+    profile: RecommendationProfile = Field(default_factory=RecommendationProfile)
 
 
 class RealRecommendationRequest(BaseModel):
@@ -40,7 +41,8 @@ def create_app() -> FastAPI:
             from app.common.db.programs import ProgramStore
             from app.common.vectors.embedding import get_embedder
             from app.common.vectors.store import VectorStore
-            result = make_database_graph(ProgramStore(), VectorStore(), get_embedder()).invoke({'query': body.query.strip()})
+            result = make_database_graph(ProgramStore(), VectorStore(), get_embedder()).invoke(
+                {'query': body.query.strip(), 'profile': body.profile.model_dump()})
             return {'source': 'vector_db_and_program_db', 'notice': '의미 검색 결과이며 신청 자격을 확정하지 않습니다.', **result}
         except Exception:
             return JSONResponse(status_code=503, content={'message': 'DB 또는 임베딩 모델 설정과 인덱싱 상태를 확인하세요.', 'results': []})
