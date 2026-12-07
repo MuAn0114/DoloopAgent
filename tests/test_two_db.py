@@ -31,6 +31,24 @@ class TwoDbTest(unittest.TestCase):
         self.assertEqual(a['record_hash'], b['record_hash'])
         self.assertNotEqual(a['content_hash'], prepare({**row, 'title':'변경'})['content_hash'])
 
+    def test_content_hash_uses_embed_fields_only(self):
+        row = {'source_id':'A','title':'가상','origin':'csv','conditions_raw':[], 'organization':'기관',
+               'source_fields':{'service_field':'분야','selection_criteria':'기준'}}
+        base = prepare(row)['content_hash']
+        other = prepare({**row, 'organization':'다른', 'conditions_raw':[{'JA0110':'20'}],
+                         'source_fields':{'service_field':'분야','selection_criteria':'다른 기준'}})
+        self.assertEqual(base, other['content_hash'])
+        changed = prepare({**row, 'source_fields':{'service_field':'다른 분야','selection_criteria':'기준'}})
+        self.assertNotEqual(base, changed['content_hash'])
+
+    def test_prepare_adds_condition_columns(self):
+        row = prepare({'source_id':'A','title':'가상','origin':'csv',
+                       'conditions_raw':[{'JA0110':'20','JA0111':'39','JA0327':'Y'}],
+                       'source_fields':{'user_type':'개인'}})
+        self.assertEqual(row['age_start'], 20)
+        self.assertEqual(row['job_targets'], ['구직자'])
+        self.assertIs(row['personal_target'], True)
+
     def test_cross_db_graph_skips_stale_and_missing(self):
         row = prepare({'source_id':'A','title':'가상','origin':'csv'})
         hits = [dict(source_id='MISSING',source_hash='x',content='x',similarity=0.9),
