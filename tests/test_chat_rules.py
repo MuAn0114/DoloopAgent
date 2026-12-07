@@ -41,6 +41,11 @@ class ChatRulesTest(unittest.TestCase):
         self.assertNotIn('job', extract('직장어린이집')['set'])
         self.assertEqual(extract('1인가구')['set']['household'], '1인가구')
 
+    def test_spelling_variants(self):
+        self.assertEqual(extract('1인 가구 지원')['set']['household'], '1인가구')
+        for text in ('직장에 다녀요', '직장을 다녀요', '직장다니고 있어'):
+            self.assertEqual(extract(text)['set']['job'], '직장인')
+
     def test_clear_is_empty(self):
         self.assertEqual(extract('서울')['clear'], [])
 
