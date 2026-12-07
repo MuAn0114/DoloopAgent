@@ -57,6 +57,8 @@ docker compose --profile automation exec document-worker python -m app.common.jo
 docker compose --profile automation exec document-worker python -m app.common.jobs_cli status   # 현재 모델(e5) 처리 현황 확인
 ```
 
+수집 단계는 `.env`의 `INGESTION_SAVE_DB=true`와 `GOV24_SERVICE_KEY`가 필요합니다(Compose 기본값은 `false`라서 DB에 저장하지 않습니다).
+
 `backfill`은 `--all` 대신 `--limit N`(1 이상)으로 한 페이지만 처리할 수 있고, 결과의 `last_id`를 `--after <source_id>`에 넘겨 다음 페이지를 이어서 처리합니다.
 
 Kubernetes에서는 `db-init` Job이 `init`을 실행합니다. 나머지는 해당 Pod에서 `kubectl exec`로 실행합니다.
