@@ -63,14 +63,17 @@ def write_reply(model, messages: list, conditions: dict, results: list) -> str:
         program = result.get('program', {})
         programs.append({'no': i + 1, **{key: program.get(key) for key in (
             'title', 'organization', 'target_description', 'benefit_description', 'application_period')}})
+    # 기록에는 사용자 메시지만 보낸다. 어시스턴트 답변에는 민감 조건이 섞일 수 있다.
+    user_messages = [m for m in (messages or []) if m.get('role') == 'user'][-6:]
     data = {'conditions': public_conditions(conditions),
-            'history': [{'role': m.get('role'), 'content': m.get('content')} for m in (messages or [])[-6:]],
+            'history': [{'role': 'user', 'content': m.get('content')} for m in user_messages],
             'programs': programs}
     return model.complete(_REPLY_INSTRUCTIONS, _dumps(data), 400)
 
 
 _REF = re.compile(r'\[(\d+)\]')
-_QUOTED = re.compile(r'「([^」]*)」|『([^』]*)』|“([^”]*)”|"([^"]*)"')
+_QUOTED = re.compile(r'「([^」]*)」|『([^』]*)』|“([^”]*)”|"([^"]*)"|‘([^’]*)’|《([^》]*)》'
+                     r"|'([^']*)'|\[(?!\d+\])([^\]]*)\]")
 
 
 def reply_ok(text: str, results: list) -> bool:

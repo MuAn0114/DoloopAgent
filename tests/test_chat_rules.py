@@ -63,6 +63,15 @@ class ChatRulesTest(unittest.TestCase):
         self.assertIn('27세', reply)
         self.assertIn('사는 지역', reply)
 
+    def test_reply_has_no_sensitive_values(self):
+        c = {'age': 27, 'job': '구직자', 'region': '서울', 'income': '0~50%', 'special': '장애인',
+             'life': '임산부', 'interests': ['주거·자립']}
+        self.assertIn('0~50%', condition_terms(c))
+        reply = rules_reply(c, [{'program': {'title': 'A'}}])
+        for word in ('0~50%', '장애인', '임산부'):
+            self.assertNotIn(word, reply)
+        self.assertIn('27세', reply)
+
     def test_reply_without_terms(self):
         self.assertTrue(rules_reply({}, [{}]).startswith('지원사업을 1개 찾았어요.'))
         self.assertIn('나이를', rules_reply({}, [{}]))

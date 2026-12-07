@@ -82,9 +82,20 @@ await page.locator('#chat-chips .chip-x').first().click();
 if((await page.locator('#chat-chips').textContent()).includes('50세'))throw Error('칩 삭제 실패');
 bot=await say('25살 구직자 주거 지원');
 if(!(await bot.locator('article').count()))throw Error('결과 없음');
+if(!(await bot.locator('.chat-result-notice').textContent()).includes('확정하지'))throw Error('결과 안내 누락');
 if(!(await bot.locator('.chat-text').textContent()).includes('[1]'))throw Error('LLM 답장 누락');
 await bot.locator('article summary').first().click();
 if(!(await bot.locator('article details').first().getAttribute('open')===''))throw Error('상세 펼침 실패');
+await page.route('**/chat',async r=>{await new Promise(s=>setTimeout(s,800));await r.continue();});
+const before=await page.locator('#chat-log .chat-msg.bot').count();
+await page.fill('#chat-input','더 보여줘');await page.locator('#chat-form button[type=submit]').click();
+if(!(await page.locator('#chat-clear').isDisabled()))throw Error('요청 중 모두 지우기 활성');
+if(!(await page.locator('#chat-chips .chip-x').count()))throw Error('칩 없음');
+if(await page.locator('#chat-chips .chip-x:not([disabled])').count())throw Error('요청 중 칩 지우기 활성');
+await page.waitForFunction(k=>document.querySelectorAll('#chat-log .chat-msg.bot').length>k,before,{timeout:45000});
+await page.unroute('**/chat');
+if(await page.locator('#chat-clear').isDisabled())throw Error('응답 후 모두 지우기 비활성');
+if(await page.locator('#chat-chips .chip-x[disabled]').count())throw Error('응답 후 칩 비활성');
 if(!(await page.locator('#chat-notice').textContent()).includes('소득·특수·생애'))throw Error('안내 누락');
 await browser.close();})().catch(e=>{console.error(e.message);process.exit(1)});'''
         try:
