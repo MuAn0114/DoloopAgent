@@ -58,14 +58,23 @@ uvicorn.run(create_app(client,'live'),host='127.0.0.1',port=int(os.environ['BROW
           [sys.executable,'-m','app.relay.dispatcher'],[sys.executable,'-m','app.worker']]
         procs=[subprocess.Popen(cmd,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) for cmd in commands]
         browser='''const {chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+(async()=>{const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
 const page=await browser.newPage();await page.goto(process.env.TEST_URL,{waitUntil:'networkidle'});
-await page.locator('.operations-details > summary').click();await page.click('#collect');
+await page.goto(process.env.TEST_URL+'#/admin');await page.click('#collect');
 await page.waitForFunction(()=>document.querySelector('#saved').textContent.includes('saved'),null,{timeout:20000});
 await page.waitForFunction(()=>document.querySelector('#jobs-message').textContent.includes('완료: 2'),null,{timeout:45000});
+await page.goto(process.env.TEST_URL+'#/search');
 await page.fill('#recommend-query','주거 지원');await page.locator('#recommend-form button[type=submit]').click();
 await page.waitForFunction(()=>document.querySelector('#recommend-results').textContent.includes('외부 LLM 설명'),null,{timeout:45000});
 if(!(await page.locator('#recommend-results').textContent()).includes('추가 확인'))throw Error('확인 안내 누락');
+const form=page.locator('#recommend-form');
+if(!(await form.locator('select[name=gender] option').allTextContents()).includes('남'))throw Error('성별 선택지 누락');
+if(!(await form.locator('select[name=special] option').allTextContents()).includes('해당 없음'))throw Error('해당 없음 선택지 누락');
+await form.locator('[name=age]').fill('50');await form.locator('button[type=submit]').click();
+await page.waitForFunction(()=>document.querySelector('#recommend-message').textContent.includes('관련 검색 결과가 없습니다'),null,{timeout:45000});
+if(await page.locator('#recommend-results article').count())throw Error('나이 조건 밖 사업 표시');
+await form.locator('[name=age]').fill('25');await form.locator('select[name=job]').selectOption('구직자');await form.locator('button[type=submit]').click();
+await page.waitForFunction(()=>document.querySelectorAll('#recommend-results article').length>0,null,{timeout:45000});
 await browser.close();})().catch(e=>{console.error(e.message);process.exit(1)});'''
         try:
             for port in (collector_port,rag_port,api_port):
@@ -83,8 +92,8 @@ await browser.close();})().catch(e=>{console.error(e.message);process.exit(1)});
                 rows=c.execute('SELECT status FROM document_jobs WHERE source_id=ANY(%s)',(ids,)).fetchall()
                 self.assertEqual([r['status'] for r in rows].count('completed'),2)
             error_browser='''const {chromium}=require('playwright');
-(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
-const p=await b.newPage();await p.goto(process.env.TEST_URL,{waitUntil:'networkidle'});
+(async()=>{const b=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+const p=await b.newPage();await p.goto(process.env.TEST_URL+'#/search',{waitUntil:'networkidle'});
 await p.fill('#recommend-query','주거 지원');await p.locator('#recommend-form button[type=submit]').click();
 await p.waitForFunction(()=>document.querySelector('#recommend-message').textContent.includes('실패')||document.querySelector('#recommend-message').textContent.includes('연결할 수 없습니다'),null,{timeout:45000});
 if(await p.locator('#recommend-results article').count())throw Error('오류에서 가짜 결과 표시');await b.close();})().catch(e=>{console.error(e.message);process.exit(1)});'''

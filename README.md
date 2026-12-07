@@ -82,4 +82,4 @@ python -m app.common.vectors.evaluate --cases my_cases.json --models minilm,e5
 python -m unittest discover -s tests -v
 ```
 
-기본 테스트는 실제 정부24·외부 LLM을 호출하지 않습니다. Redis·DB·브라우저 통합 테스트는 반드시 별도로 생성한 테스트 서버와 DB를 사용하세요. `tests/test_split_browser_integration.py`는 하드코딩된 `/usr/bin/chromium` 경로와 제거된 `.operations-details` 선택자 때문에 이미 낡았으며 이번 변경과 무관합니다. 자세한 실행, 장애 복구와 한계는 [전환·복구 안내](docs/services-redis-outbox.md), 과거 학습 자료는 [보관 안내](training/README.md)를 참고하세요.
+기본 테스트는 실제 정부24·외부 LLM을 호출하지 않습니다. Redis·DB·브라우저 통합 테스트는 반드시 별도로 생성한 테스트 서버와 DB를 사용하세요. 브라우저 테스트(`tests/test_split_browser_integration.py`)는 Playwright 기본 Chromium을 쓰며, 다른 브라우저 파일을 쓰려면 `CHROMIUM_PATH`를 지정하세요. 자세한 실행, 장애 복구와 한계는 [전환·복구 안내](docs/services-redis-outbox.md), 과거 학습 자료는 [보관 안내](training/README.md)를 참고하세요.
