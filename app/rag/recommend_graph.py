@@ -48,7 +48,7 @@ def make_recommendation_graph(programs, vectors, embedder, model=None):
 
     def retrieve(state):
         query = build_search_query(state['query'], state.get('profile', {}))
-        found = search_graph.invoke({'query': query})
+        found = search_graph.invoke({'query': query, 'profile': state.get('profile', {})})
         return {'results': found['results'], 'skipped': found.get('skipped', 0)}
 
     def compare(state):
