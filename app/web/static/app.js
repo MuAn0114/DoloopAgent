@@ -135,7 +135,7 @@ const send = (url, method, body) => api(url, {method, body: JSON.stringify(body)
 
 const SELECT_FIELDS = ['gender', 'job', 'household', 'income', 'special', 'life', 'region'];
 const optionLabel = (name, value) => value === '해당없음' ? '해당 없음' : name === 'income' ? `기준 중위소득 ${value}` : value;
-// 프로필 입력칸: 하나의 template과 백엔드 선택지로 세 화면(검색·온보딩·마이페이지)을 만든다.
+// 프로필 입력칸: 하나의 template과 백엔드 선택지로 두 화면(온보딩·마이페이지)을 만든다.
 function mountProfileFields() {
   const template = $('profile-template');
   document.querySelectorAll('[data-profile-fields]').forEach((mount) => {
@@ -263,10 +263,12 @@ function renderChips() {
     const chip = el('span', 'chip', term.label), x = el('button', 'chip-x', '✕');
     x.type = 'button'; x.setAttribute('aria-label', `${term.label} 조건 지우기`);
     // 칩을 지워도 요청을 보내지 않는다. 다음 메시지에 지운 상태로 보내므로 되살아나지 않는다.
+    // 요청 중에는 지울 수 없다. 응답 조건이 지운 값을 되살리기 때문이다.
+    x.disabled = chat.busy;
     x.addEventListener('click', () => { term.clear(); renderChips(); $('chat-input').focus(); });
     chip.append(x); box.append(chip);
   }
-  const clear = el('button', 'chat-clear text-link', '모두 지우기'); clear.id = 'chat-clear'; clear.type = 'button';
+  const clear = el('button', 'chat-clear text-link', '모두 지우기'); clear.id = 'chat-clear'; clear.type = 'button'; clear.disabled = chat.busy;
   clear.addEventListener('click', () => { chat.conditions = seedConditions(null); renderChips(); $('chat-input').focus(); });
   box.append(clear);
 }
@@ -289,6 +291,7 @@ function appendBot(data, error) {
   if (data.fallback_notice) msg.append(el('p', 'chat-fallback', data.fallback_notice));
   const results = data.results || [];
   if (results.length) { const box = el('div', 'chat-results program-results'); results.forEach((row) => box.append(resultCard(row))); msg.append(box); }
+  if (results.length && data.notice) msg.append(el('p', 'chat-result-notice muted small', data.notice));
   $('chat-log').append(msg); return msg;
 }
 async function sendChat(text) {
@@ -296,7 +299,7 @@ async function sendChat(text) {
   if (!content || chat.busy) return;
   if (!chat.started) resetChat();
   const input = $('chat-input'), button = $('chat-form').querySelector('button[type="submit"]');
-  chat.busy = true; input.disabled = true; button.disabled = true;
+  chat.busy = true; input.disabled = true; button.disabled = true; renderChips();
   chat.messages.push({role: 'user', content});
   const mine = el('div', 'chat-msg user'); mine.append(el('p', 'chat-text', content)); $('chat-log').append(mine);
   const pending = el('div', 'chat-msg pending', '조건을 정리하고 사업을 찾고 있어요…'); $('chat-log').append(pending);
@@ -312,7 +315,7 @@ async function sendChat(text) {
       : error.status ? error.message : '추천 서비스에 연결할 수 없어요.';
     pending.remove(); appendBot({reply: message}, true);
   } finally {
-    chat.busy = false; input.disabled = false; button.disabled = false; input.value = ''; input.focus();
+    chat.busy = false; input.disabled = false; button.disabled = false; renderChips(); input.value = ''; input.focus();
     mine.scrollIntoView({block: 'start'});
   }
 }

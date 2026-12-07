@@ -146,6 +146,54 @@ class ChatGraphTest(unittest.TestCase):
         self.assertEqual(sanitize({'set': {}, 'clear': 'age', 'topic': '  '}),
                          {'set': {}, 'clear': [], 'topic': None})
 
+    def test_sensitive_values_never_reach_model(self):
+        sensitive = ('0~50%', '장애인', '임산부')
+
+        class Recorder(FakeModel):
+            def __init__(self):
+                super().__init__()
+                self.inputs = []
+
+            def complete(self, instructions, data, max_tokens=300):
+                self.inputs.append(data)
+                return super().complete(instructions, data, max_tokens)
+
+        model = Recorder()
+        graph, _, _ = build(model=model)
+        conditions = {'age': 27, 'income': '0~50%', 'special': '장애인', 'life': '임산부'}
+        messages = [{'role': 'user', 'content': '안녕'},
+                    {'role': 'assistant', 'content': rules_reply(conditions, [{}]) + ' 0~50%·장애인·임산부 조건'},
+                    {'role': 'user', 'content': '더 보여줘'}]
+        out = graph.invoke({'messages': messages, 'conditions': conditions})
+        self.assertEqual(out['mode'], 'llm')
+        self.assertEqual(model.reply_calls, 1)
+        self.assertEqual(len(model.inputs), 2)
+        for data in model.inputs:
+            for word in sensitive:
+                self.assertNotIn(word, data)
+
+    def test_understand_ignores_earlier_user_messages(self):
+        class AgeIfSeen(FakeModel):
+            def __init__(self):
+                super().__init__()
+                self.understand_inputs = []
+
+            def complete(self, instructions, data, max_tokens=300):
+                if '"set"' in instructions:
+                    self.understand_inputs.append(data)
+                    if '27살' in data:
+                        return '{"set":{"age":27},"clear":[],"topic":null}'
+                return super().complete(instructions, data, max_tokens)
+
+        model = AgeIfSeen()
+        graph, _, _ = build(model=model)
+        messages = [{'role': 'user', 'content': '27살'}, {'role': 'assistant', 'content': '...'},
+                    {'role': 'user', 'content': '더 보여줘'}]
+        out = graph.invoke({'messages': messages, 'conditions': {'age': None}})
+        self.assertEqual(len(model.understand_inputs), 1)
+        self.assertNotIn('27살', model.understand_inputs[0])
+        self.assertIsNone(out['conditions']['age'])
+
     def test_merge_clear_then_set(self):
         out = merge({'age': 20, 'interests': ['생활안정'], 'topic': 'a'},
                     {'set': {'gender': '여'}, 'clear': ['age', 'interests'], 'topic': None})

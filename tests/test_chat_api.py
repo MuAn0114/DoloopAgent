@@ -73,7 +73,7 @@ class ChatApiTest(unittest.TestCase):
         self.assertEqual(graph.seen['messages'], [USER])
 
     def test_model_built_lazily_when_enabled(self):
-        _, seen = call(FakeGraph(result(mode='llm')), {'messages': [USER]}, env='openai')
+        _, seen = call(FakeGraph(result(mode='llm')), {'messages': [USER]}, env='external')
         self.assertIsNotNone(seen['model'])
         self.assertTrue(callable(seen['model'].complete))
 

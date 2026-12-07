@@ -50,6 +50,23 @@ class ChatLlmTest(unittest.TestCase):
         self.assertFalse(reply_ok('「청년 창업 대출」도 좋아요.', rs))
         self.assertFalse(reply_ok('[1] 신청 자격이 충족합니다.', rs))
 
+    def test_reply_ok_checks_bracketed_and_other_quoted_names(self):
+        rs = [{'program': {'title': '청년 월세 지원'}}, {'program': {'title': '구직활동 지원금'}}]
+        for text in ('[청년 창업 대출]도 좋아요.', '‘청년 창업 대출’도 좋아요.', "'청년 창업 대출'도 좋아요.",
+                     '《청년 창업 대출》도 좋아요.'):
+            self.assertFalse(reply_ok(text, rs), text)
+        for text in ('[1] [청년 월세 지원]을 추천해요.', '‘구직활동 지원금’도 있어요.', "'청년 월세'도 봐요.",
+                     '《청년 월세 지원》을 보세요.', '[1] [참고] 확인해 보세요.'):
+            self.assertTrue(reply_ok(text, rs), text)
+
+    def test_write_reply_history_has_only_user_messages(self):
+        m = FakeModel('[1] 추천해요')
+        messages = [{'role': 'user', 'content': f'u{i}'} for i in range(8)]
+        messages.insert(7, {'role': 'assistant', 'content': '비밀 답변'})
+        write_reply(m, messages, {}, [{'program': {'title': 'A'}}])
+        history = json.loads(m.calls[0])['history']
+        self.assertEqual(history, [{'role': 'user', 'content': f'u{i}'} for i in range(2, 8)])
+
 
 class OpenAIModelCompleteTest(unittest.TestCase):
     def test_explain_still_works(self):
