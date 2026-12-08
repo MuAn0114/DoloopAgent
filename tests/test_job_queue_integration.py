@@ -6,18 +6,18 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from app.worker.worker import work_once
-from app.common.db.connection import connect_db
-from app.common.db.programs import ProgramStore
-from app.common.db.schema import initialize
-from app.common.vectors.embedding import MODEL_ID
-from app.common.vectors.store import VectorStore
+from app.common.db_connection import connect_db
+from app.common.program_db.programs import ProgramStore
+from app.common.db_cli import initialize
+from app.common.embedding.embedding import MODEL_ID
+from app.common.vector_db.store import VectorStore
 from tests.support import DbQueue
 
 
 class TestEmbedder:
     def __init__(self): self.calls = 0
     def chunks(self, text): return [text]
-    def embed(self, chunks):
+    def embed_passages(self, chunks):
         self.calls += 1
         return [[1.0] + [0.0] * 383 for _ in chunks]
 
@@ -53,6 +53,22 @@ class JobQueueIntegration(unittest.TestCase):
         self.assertEqual(stored['target_description'],'기존 대상')
         self.assertEqual(stored['conditions_raw'],[{'JA0110':'19'}])
         self.assertEqual(stored['source_fields'],{'selection_criteria':'기존 기준','service_field':'교육'})
+        # 파생 조건 컬럼도 보존된 조건에서 다시 계산된다.
+        self.assertEqual((stored['age_start'], stored['conditions_status']), (19, 'ok'))
+
+    def test_summary_counts_only_current_model(self):
+        self.programs.upsert_many([self.row], enqueue=True)
+        with connect_db('PROGRAM') as conn:
+            old = conn.execute('''INSERT INTO document_jobs (source_id, source_hash, model_id, status)
+                VALUES (%s,'old-hash','old-model','completed') RETURNING id''', (self.sid,)).fetchone()['id']
+            add = conn.execute('INSERT INTO document_outbox(job_id) VALUES (%s)', (old,))
+            before = conn.execute("SELECT count(*) AS n FROM document_jobs WHERE model_id=%s", (MODEL_ID,)).fetchone()['n']
+        summary = self.queue.summary()
+        self.assertNotIn(old, [j['id'] for j in summary['recent_jobs']])
+        self.assertEqual(sum(summary['counts'].values()), before)
+        with connect_db('PROGRAM') as conn:
+            conn.execute('DELETE FROM document_outbox WHERE job_id=%s', (old,))
+            conn.execute('DELETE FROM document_jobs WHERE id=%s', (old,))
 
     def test_deduplication_and_changed_content(self):
         model = TestEmbedder()
@@ -76,9 +92,9 @@ class JobQueueIntegration(unittest.TestCase):
         newer = {**self.row, 'title': '가상 변경 버전'}
         outer = self
         class ChangesDuringEmbedding(TestEmbedder):
-            def embed(self, chunks):
+            def embed_passages(self, chunks):
                 outer.programs.upsert_many([newer], enqueue=True)
-                return super().embed(chunks)
+                return super().embed_passages(chunks)
         embedder = ChangesDuringEmbedding()
         self.assertEqual(work_once(self.queue, self.programs, self.vectors, 'test-a', lambda: embedder), 'superseded')
         self.assertIsNone(self.vectors.current_hash(self.sid, MODEL_ID))
@@ -99,7 +115,7 @@ class JobQueueIntegration(unittest.TestCase):
     def test_failure_retry_limit_and_manual_retry(self):
         self.programs.upsert_many([self.row], enqueue=True)
         class Broken(TestEmbedder):
-            def embed(self, chunks): raise RuntimeError('FAKE_SECRET')
+            def embed_passages(self, chunks): raise RuntimeError('FAKE_SECRET')
         for attempt in range(1, 4):
             status = work_once(self.queue, self.programs, self.vectors, 'retry-test', lambda: Broken())
             self.assertEqual(status, 'failed' if attempt == 3 else 'pending')

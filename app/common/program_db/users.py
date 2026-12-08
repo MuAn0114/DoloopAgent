@@ -1,9 +1,9 @@
 """회원·세션·검색 기본값 저장. 사업 DB에 함께 둔다."""
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from app.common.db.connection import connect_db
+from app.common.db_connection import connect_db
 
-PROFILE_FIELDS = ('age', 'region', 'employment', 'income_band', 'interests')
+PROFILE_FIELDS = ('age', 'gender', 'job', 'household', 'income', 'special', 'life', 'region', 'interests')
 
 
 class UserStore:
@@ -44,9 +44,9 @@ class UserStore:
     def save_profile(self, user_id, profile):
         values = {**{k: profile.get(k) for k in PROFILE_FIELDS}, 'user_id': user_id,
                   'interests': Jsonb(profile.get('interests') or [])}
+        columns = ', '.join(PROFILE_FIELDS)
+        placeholders = ', '.join(f'%({k})s' for k in PROFILE_FIELDS)
+        updates = ', '.join(f'{k}=EXCLUDED.{k}' for k in PROFILE_FIELDS)
         with connect_db('PROGRAM') as conn:
-            conn.execute('''INSERT INTO user_profiles(user_id, age, region, employment, income_band, interests)
-                VALUES (%(user_id)s,%(age)s,%(region)s,%(employment)s,%(income_band)s,%(interests)s)
-                ON CONFLICT (user_id) DO UPDATE SET age=EXCLUDED.age, region=EXCLUDED.region,
-                employment=EXCLUDED.employment, income_band=EXCLUDED.income_band,
-                interests=EXCLUDED.interests, updated_at=now()''', values)
+            conn.execute(f'''INSERT INTO user_profiles(user_id, {columns}) VALUES (%(user_id)s, {placeholders})
+                ON CONFLICT (user_id) DO UPDATE SET {updates}, updated_at=now()''', values)

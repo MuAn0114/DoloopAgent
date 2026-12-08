@@ -13,10 +13,10 @@ from app.worker.worker import work_once
 from app.relay.dispatcher import publish_once
 from app.common.redis_queue import RedisJobQueue, queue_key
 from app.common.jobs import JobQueue
-from app.common.db.connection import connect_db
-from app.common.db.programs import ProgramStore
-from app.common.db.schema import initialize
-from app.common.vectors.store import VectorStore
+from app.common.db_connection import connect_db
+from app.common.program_db.programs import ProgramStore
+from app.common.db_cli import initialize
+from app.common.vector_db.store import VectorStore
 from tests.test_job_queue_integration import TestEmbedder
 
 
@@ -96,7 +96,7 @@ class RedisOutboxIntegration(unittest.TestCase):
         self.assertTrue(publish_once(self.redis,1))
 
     def row_in_db_model(self):
-        from app.common.vectors.embedding import MODEL_ID
+        from app.common.embedding.embedding import MODEL_ID
         return MODEL_ID
 
     def test_redis_loss_after_publish_is_reconciled(self):
@@ -124,11 +124,11 @@ class RedisOutboxIntegration(unittest.TestCase):
 from app.worker.worker import work_once
 from app.common.jobs import JobQueue
 from app.common.redis_queue import RedisJobQueue,connect_redis
-from app.common.db.programs import ProgramStore
-from app.common.vectors.store import VectorStore
+from app.common.program_db.programs import ProgramStore
+from app.common.vector_db.store import VectorStore
 class Slow:
  def chunks(self, text): return [text]
- def embed(self, chunks): time.sleep(60); return [[1.0]+[0.0]*383 for _ in chunks]
+ def embed_passages(self, chunks): time.sleep(60); return [[1.0]+[0.0]*383 for _ in chunks]
 work_once(RedisJobQueue(JobQueue(10),connect_redis()),ProgramStore(),VectorStore(),'killed-worker',lambda:Slow())
 '''
         process=subprocess.Popen([sys.executable,'-c',code],env=os.environ.copy(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

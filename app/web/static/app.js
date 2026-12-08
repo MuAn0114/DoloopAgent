@@ -117,7 +117,7 @@ $('search-form').addEventListener('submit', async (event) => {
 });
 
 // ---- 회원·검색 기본값·화면 전환 ----
-const state = {user: null, profile: null, options: null, searchFilled: false};
+const state = {user: null, profile: null, options: null};
 const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
 // 외부 데이터의 링크는 http/https만 허용한다(javascript: 등 차단). 모든 화면이 이 함수 하나를 쓴다.
 function safeLink(href, text) {
@@ -133,14 +133,16 @@ async function api(url, options = {}) {
 }
 const send = (url, method, body) => api(url, {method, body: JSON.stringify(body)});
 
-// 프로필 입력칸: 하나의 template과 백엔드 선택지로 세 화면(검색·온보딩·마이페이지)을 만든다.
+const SELECT_FIELDS = ['gender', 'job', 'household', 'income', 'special', 'life', 'region'];
+const optionLabel = (name, value) => value === '해당없음' ? '해당 없음' : name === 'income' ? `기준 중위소득 ${value}` : value;
+// 프로필 입력칸: 하나의 template과 백엔드 선택지로 두 화면(온보딩·마이페이지)을 만든다.
 function mountProfileFields() {
   const template = $('profile-template');
   document.querySelectorAll('[data-profile-fields]').forEach((mount) => {
     mount.replaceChildren(template.content.cloneNode(true));
-    for (const name of ['region', 'employment', 'income_band']) {
+    for (const name of SELECT_FIELDS) {
       const select = mount.querySelector(`select[name="${name}"]`);
-      for (const value of state.options[name]) select.append(new Option(value, value));
+      for (const value of state.options[name] || []) select.append(new Option(optionLabel(name, value), value));
     }
     const group = mount.querySelector('[data-interests]');
     for (const value of state.options.interests) {
@@ -152,16 +154,19 @@ function mountProfileFields() {
 function readProfile(form) {
   const v = (name) => form.querySelector(`[name="${name}"]`).value || null;
   const age = form.querySelector('[name="age"]').value;
-  return {age: age === '' ? null : Number(age), region: v('region'), employment: v('employment'), income_band: v('income_band'),
+  const profile = {age: age === '' ? null : Number(age)};
+  for (const name of SELECT_FIELDS) profile[name] = v(name);
+  return {...profile,
     interests: [...form.querySelectorAll('input[name="interests"]:checked')].map((input) => input.value)};
 }
 function fillProfile(form, profile) {
   const p = profile || {};
   form.querySelector('[name="age"]').value = p.age ?? '';
-  for (const name of ['region', 'employment', 'income_band']) form.querySelector(`[name="${name}"]`).value = p[name] || '';
+  for (const name of SELECT_FIELDS) form.querySelector(`[name="${name}"]`).value = p[name] || '';
   form.querySelectorAll('input[name="interests"]').forEach((input) => { input.checked = (p.interests || []).includes(input.value); });
 }
-const profileTerms = (p) => p ? [p.age != null ? `${p.age}세` : null, p.region, p.employment, p.income_band, ...(p.interests || [])].filter(Boolean) : [];
+const profileTerms = (p) => p ? [p.age != null ? `${p.age}세` : null, ...SELECT_FIELDS.map((name) => p[name] && optionLabel(name, p[name])), ...(p.interests || [])].filter(Boolean) : [];
+const hasProfile = (p) => Boolean(p) && (p.age != null || SELECT_FIELDS.some((name) => p[name]) || (p.interests || []).length > 0);
 
 function renderAuth() {
   const member = Boolean(state.user);
@@ -176,7 +181,8 @@ function renderAuth() {
   if (!terms.length) list.append(el('li', '', '아직 저장된 조건이 없어요'));
   for (const term of terms) list.append(el('li', '', term));
 }
-function setSession(data) { state.user = data.user; state.profile = data.profile; state.searchFilled = false; renderAuth(); }
+// 로그인·로그아웃하면 대화를 지우고 다음에 검색 화면을 열 때 새 프로필로 칩을 채운다.
+function setSession(data) { state.user = data.user; state.profile = data.profile; chat.started = false; renderAuth(); }
 
 // ---- 홈 ----
 function compactCard(row) {
@@ -188,13 +194,13 @@ function compactCard(row) {
   card.append(meta); return card;
 }
 async function loadForYou() {
-  const terms = [state.profile?.region, state.profile?.employment, ...(state.profile?.interests || [])].filter(Boolean);
+  const terms = profileTerms(state.profile), hint = [state.profile?.region, ...(state.profile?.interests || [])].filter(Boolean);
   const box = $('for-you-results'); box.replaceChildren();
-  if (!terms.length) { $('for-you-message').textContent = '마이페이지에서 지역·상태·관심 분야를 저장하면 맞춤 사업을 보여드려요.'; return; }
+  if (!hasProfile(state.profile)) { $('for-you-message').textContent = '마이페이지에서 나이·직업·소득·지역·관심 분야 등 프로필을 저장하면 맞춤 사업을 보여드려요.'; return; }
   $('for-you-message').textContent = '불러오는 중이에요.';
   try {
     // 홈에서는 외부 AI를 부르지 않는 의미 검색만 쓴다.
-    const data = await send('/database/search', 'POST', {query: terms.join(' ')});
+    const data = await send('/database/search', 'POST', {query: hint.join(' ') || '지원 사업', profile: state.profile});
     const rows = (data.results || []).slice(0, 6);
     $('for-you-message').textContent = rows.length ? `${terms.join(' · ')} 조건과 관련 있는 사업이에요. 신청 자격은 공고에서 확인하세요.` : '관련 사업을 찾지 못했어요.';
     rows.forEach((row) => box.append(compactCard(row)));
@@ -223,29 +229,125 @@ async function loadClosing() {
   } catch (_) { $('closing-message').textContent = '마감 정보를 불러오지 못했어요. 지원사업 DB 상태를 확인하세요.'; }
 }
 
-// ---- 검색 ----
-const form = $('recommend-form');
-async function runRecommend() {
-  const button = form.querySelector('button[type="submit"]'), profile = readProfile(form);
-  button.disabled = true; $('recommend-results').replaceChildren(); $('results-title').textContent = '검색 결과';
-  $('recommend-message').textContent = '사업을 검색하고 확인할 점을 정리하고 있어요. 잠시만 기다려 주세요.';
-  try {
-    const data = await send('/database/recommend', 'POST', {query: $('recommend-query').value, profile});
-    $('recommend-message').textContent = data.message || data.notice || '요청 결과를 확인하세요.';
-    renderDb($('recommend-results'), data.results || []);
-  } catch (error) { $('recommend-message').textContent = error.status ? error.message : '추천 서비스에 연결할 수 없어요.'; }
-  finally { button.disabled = false; }
+// ---- 검색(대화) ----
+// 대화 기록과 조건은 브라우저 메모리에만 둔다. 사업 카드는 항상 서버의 results로 그리고, 답장은 설명일 뿐이다.
+const CHAT_FIELDS = ['age', 'gender', 'job', 'household', 'income', 'special', 'life', 'region'];
+const CHAT_GREETING = '어떤 지원을 찾고 있나요? 나이만 알려주셔도 돼요.';
+const chat = {messages: [], conditions: null, started: false, busy: false};
+function seedConditions(profile) {
+  const p = profile || {}, conditions = {topic: null, interests: [...(p.interests || [])]};
+  for (const name of CHAT_FIELDS) conditions[name] = p[name] ?? null;
+  return conditions;
 }
-form.addEventListener('submit', (event) => { event.preventDefault(); runRecommend(); });
-async function showField(field) {
-  $('results-title').textContent = `${field} 분야 사업`; $('recommend-results').replaceChildren();
-  $('recommend-message').textContent = '불러오는 중이에요.';
-  try {
-    const data = await api(`/programs/by-field?field=${encodeURIComponent(field)}&limit=20`);
-    $('recommend-message').textContent = data.results.length ? `정부24 서비스분야가 '${field}'인 사업이에요. 검색어를 입력하면 AI 설명과 함께 다시 찾아드려요.` : '이 분야에 저장된 사업이 없어요.';
-    renderDb($('recommend-results'), data.results);
-  } catch (error) { $('recommend-message').textContent = error.message; }
+function resetChat() {
+  // 저장된 소득·특수·생애도 칩에 넣는다. 서버는 이 값을 필터에만 쓰고 외부 AI에는 보내지 않는다.
+  chat.messages = []; chat.conditions = seedConditions(state.profile); chat.started = true;
+  $('chat-log').replaceChildren(); appendBot({reply: CHAT_GREETING}); renderChips();
 }
+// app/rag/chat_rules.py의 condition_terms와 같은 라벨을 쓴다.
+function chatTerms(c) {
+  const terms = [];
+  if (c.age != null) terms.push({label: `${c.age}세`, clear: () => { c.age = null; }});
+  for (const name of ['gender', 'job', 'household', 'income', 'special', 'life', 'region']) {
+    if (c[name]) terms.push({label: name === 'gender' ? ({'남': '남성', '여': '여성'}[c[name]] || c[name]) : c[name], clear: () => { c[name] = null; }});
+  }
+  for (const value of c.interests || []) terms.push({label: value, clear: () => { c.interests = c.interests.filter((v) => v !== value); }});
+  if (c.topic) terms.push({label: `“${c.topic}”`, clear: () => { c.topic = null; }});
+  return terms;
+}
+let shownTerms = new Set();
+function renderChips(markNew) {
+  const box = $('chat-chips'); box.replaceChildren();
+  const terms = chatTerms(chat.conditions);
+  const before = shownTerms; shownTerms = new Set(terms.map((t) => t.label));
+  if (!terms.length) { box.append(el('span', 'muted small', '아직 없어요. 대화하면 여기에 모여요.')); return; }
+  for (const term of terms) {
+    const chip = el('span', markNew && !before.has(term.label) ? 'chip is-new' : 'chip', term.label), x = el('button', 'chip-x', '✕');
+    x.type = 'button'; x.setAttribute('aria-label', `${term.label} 조건 지우기`);
+    // 칩을 지워도 요청을 보내지 않는다. 다음 메시지에 지운 상태로 보내므로 되살아나지 않는다.
+    // 요청 중에는 지울 수 없다. 응답 조건이 지운 값을 되살리기 때문이다.
+    x.disabled = chat.busy;
+    x.addEventListener('click', () => { term.clear(); renderChips(); $('chat-input').focus(); });
+    chip.append(x); box.append(chip);
+  }
+  const clear = el('button', 'chat-clear text-link', '모두 지우기'); clear.id = 'chat-clear'; clear.type = 'button'; clear.disabled = chat.busy;
+  clear.addEventListener('click', () => { chat.conditions = seedConditions(null); renderChips(); $('chat-input').focus(); });
+  box.append(clear);
+}
+function resultCard(row) {
+  const p = row.program || {}, article = el('article'), details = el('details'), summary = el('summary');
+  const benefit = (p.benefit_description || '').replace(/\s+/g, ' ').trim();
+  const meta = el('span', 'summary-meta');
+  meta.append(el('span', 'summary-org', p.organization || '담당 기관 확인 필요'));
+  if (benefit) meta.append(el('span', 'summary-benefit', benefit.slice(0, 60) + (benefit.length > 60 ? '…' : '')));
+  summary.append(el('strong', 'summary-title', p.title || '사업명 확인 필요'), meta);
+  const dl = el('dl');
+  field(dl, '지원 대상', p.target_description); field(dl, '지원 내용', p.benefit_description);
+  field(dl, '신청 기간', p.application_period); field(dl, '선정 기준', p.source_fields && p.source_fields.selection_criteria);
+  field(dl, '자격 확인', row.reason);
+  details.append(summary, dl);
+  // 펼친 카드가 대화창 아래로 잘리지 않게 보이는 곳까지 스크롤한다.
+  details.addEventListener('toggle', () => { if (details.open) details.scrollIntoView({block: 'nearest', behavior: motionOK() ? 'smooth' : 'auto'}); });
+  const link = p.source_url && safeLink(p.source_url, '공고 원문 보기'); if (link) details.append(link);
+  article.append(details); return article;
+}
+function appendBot(data, error) {
+  const msg = el('div', 'chat-msg bot');
+  msg.append(el('p', error ? 'chat-text error' : 'chat-text', data.reply));
+  if (data.fallback_notice) msg.append(el('p', 'chat-fallback', data.fallback_notice));
+  const results = data.results || [];
+  if (results.length) { const box = el('div', 'chat-results program-results'); results.forEach((row) => box.append(resultCard(row))); msg.append(box); }
+  // 안내 문구는 가장 최근 결과 아래에만 둔다. 매 답장마다 반복하지 않는다.
+  if (results.length && data.notice) { $('chat-log').querySelectorAll('.chat-result-notice').forEach((n) => n.remove()); msg.append(el('p', 'chat-result-notice', data.notice)); }
+  $('chat-log').append(msg); scrollLog(); return msg;
+}
+const motionOK = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function scrollLog() { const log = $('chat-log'); log.scrollTo({top: log.scrollHeight, behavior: motionOK() ? 'smooth' : 'auto'}); }
+function typingRow() {
+  // .bot 클래스를 붙이지 않는다. 답장 수를 세는 곳에 섞이지 않게 한다.
+  const row = el('div', 'chat-msg pending'), bubble = el('div', 'typing');
+  bubble.append(el('span', 'dot'), el('span', 'dot'), el('span', 'dot'), el('span', 'typing-label', '입력 중…'));
+  row.append(bubble); return row;
+}
+function fitInput() {
+  const input = $('chat-input'); input.style.height = '';
+  if (input.value) { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; }
+}
+async function sendChat(text) {
+  const content = (text || '').trim().slice(0, 500);
+  if (!content || chat.busy) return;
+  if (!chat.started) resetChat();
+  const input = $('chat-input'), button = $('chat-form').querySelector('button[type="submit"]');
+  chat.busy = true; input.disabled = true; button.disabled = true; renderChips();
+  chat.messages.push({role: 'user', content});
+  const mine = el('div', 'chat-msg user'); mine.append(el('p', 'chat-text', content)); $('chat-log').append(mine);
+  input.value = ''; fitInput();
+  const pending = typingRow(); $('chat-log').append(pending); scrollLog();
+  try {
+    const data = await send('/chat', 'POST', {messages: chat.messages.slice(-10), conditions: chat.conditions});
+    // 답장이 길어도 다음 요청의 메시지 길이 제한(500자)을 넘지 않게 자른다.
+    chat.messages.push({role: 'assistant', content: String(data.reply || '').slice(0, 500) || '결과를 확인하세요.'});
+    chat.conditions = {...seedConditions(null), ...data.conditions}; renderChips(true);
+    pending.remove(); appendBot(data);
+  } catch (error) {
+    const message = error.status === 422 ? '메시지나 조건을 처리하지 못했어요. 500자 이하로 다시 적어 주세요.'
+      : error.status ? error.message : '추천 서비스에 연결할 수 없어요.';
+    pending.remove(); appendBot({reply: message}, true);
+    // 보내지 못한 글은 입력창에 되돌려 다시 쓰지 않아도 되게 한다.
+    if (!input.value) { input.value = content; fitInput(); }
+  } finally {
+    chat.busy = false; input.disabled = false; button.disabled = false; renderChips(); input.focus();
+  }
+}
+$('chat-form').addEventListener('submit', (event) => { event.preventDefault(); sendChat($('chat-input').value); });
+$('chat-input').addEventListener('input', fitInput);
+// 대화창 높이를 화면에 맞추려고 상단 메뉴 높이를 CSS 변수로 둔다.
+function syncHeaderHeight() { document.documentElement.style.setProperty('--header-h', `${document.querySelector('.site-header').offsetHeight}px`); }
+window.addEventListener('resize', syncHeaderHeight); syncHeaderHeight();
+$('chat-input').addEventListener('keydown', (event) => {
+  // Enter는 보내기, Shift+Enter는 줄바꿈. 한글 조합 중 Enter는 무시한다.
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('chat-form').requestSubmit(); }
+});
 $('hero-search').addEventListener('submit', (event) => {
   event.preventDefault();
   location.hash = `#/search?q=${encodeURIComponent($('hero-query').value.trim())}&run=1`;
@@ -281,17 +383,17 @@ bindForm('signup-form', async (f) => {
   location.hash = '#/onboarding';
 });
 bindForm('onboarding-form', async (f) => {
-  state.profile = (await send('/me/profile', 'PUT', readProfile(f))).profile; state.searchFilled = false; renderAuth();
+  state.profile = (await send('/me/profile', 'PUT', readProfile(f))).profile; if (!chat.messages.length) chat.started = false; renderAuth();
   location.hash = '#/';
 });
 bindForm('me-form', async (f) => {
   f.querySelector('.form-ok').textContent = '';
-  state.profile = (await send('/me/profile', 'PUT', readProfile(f))).profile; state.searchFilled = false; renderAuth();
+  state.profile = (await send('/me/profile', 'PUT', readProfile(f))).profile; if (!chat.messages.length) chat.started = false; renderAuth();
   f.querySelector('.form-ok').textContent = '저장했어요.';
 });
 $('logout').addEventListener('click', async () => {
   try { await send('/auth/logout', 'POST', {}); } catch (_) {}
-  setSession({user: null, profile: null}); fillProfile(form, null); location.hash = '#/';
+  setSession({user: null, profile: null}); location.hash = '#/';
 });
 
 // ---- 화면 전환 ----
@@ -309,11 +411,14 @@ function route() {
   view === 'admin' ? startOps() : stopOps();
   if (view === 'home') { if (state.user) loadForYou(); loadClosing(); }
   if (view === 'search') {
-    if (!state.searchFilled) { fillProfile(form, state.profile); state.searchFilled = true; }
-    $('profile-applied').hidden = !profileTerms(state.profile).length;
-    if (params.get('q')) $('recommend-query').value = params.get('q');
-    if (params.get('field') && state.options.interests.includes(params.get('field'))) showField(params.get('field'));
-    else if (params.get('run') && params.get('q')) runRecommend();
+    if (!chat.started) resetChat();
+    const field = params.get('field'), q = params.get('q');
+    // 한 번 보낸 링크 요청은 주소에서 지워, 뒤로 가기로 돌아와도 다시 보내지 않는다.
+    if ((field && state.options.interests.includes(field)) || (q && params.get('run'))) history.replaceState(null, '', '#/search');
+    if (field && state.options.interests.includes(field)) {
+      if (!chat.conditions.interests.includes(field) && chat.conditions.interests.length < 10) { chat.conditions.interests.push(field); renderChips(); }
+      sendChat(`${field} 분야 지원사업 보여줘`);
+    } else if (q && params.get('run')) sendChat(q);
   }
   if (view === 'onboarding') fillProfile($('onboarding-form'), state.profile);
   if (view === 'me') { fillProfile($('me-form'), state.profile); $('me-form').querySelector('.form-ok').textContent = ''; }
@@ -324,7 +429,7 @@ function route() {
 
 (async function init() {
   try { state.options = await api('/profile/options'); }
-  catch (_) { state.options = {region: [], employment: [], income_band: [], interests: []}; }
+  catch (_) { state.options = {gender: [], job: [], household: [], income: [], special: [], life: [], region: [], interests: []}; }
   try { const me = await api('/auth/me'); state.user = me.user; state.profile = me.profile; } catch (_) {}
   mountProfileFields(); renderFieldTiles(); renderAuth();
   window.addEventListener('hashchange', route); route();

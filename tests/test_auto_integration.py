@@ -6,11 +6,11 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from app.collector.api import create_app as create_ingestion_app
 from app.rag.api import create_app as rag_app
-from app.common.db.connection import connect_db
-from app.common.db.schema import initialize
+from app.common.db_connection import connect_db
+from app.common.db_cli import initialize
 from app.worker.worker import work_once
-from app.common.db.programs import ProgramStore
-from app.common.vectors.store import VectorStore
+from app.common.program_db.programs import ProgramStore
+from app.common.vector_db.store import VectorStore
 from tests.support import DbQueue, FakePageClient
 
 @unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1' and os.getenv('RUN_REAL_EMBEDDING') == '1', '실제 테스트 DB 및 모델 필요')
@@ -42,7 +42,7 @@ class AutoIntegrationTest(unittest.TestCase):
                 self.assertEqual(recommendation.status_code, 200)
                 found = [r for r in recommendation.json()['results'] if r['program']['source_id'] in ids]
                 self.assertTrue(found)
-                self.assertTrue(all(r['eligibility']['status'] == 'unknown' for r in found))
+                self.assertTrue(all(r['eligibility']['status'] == 'conditions_matched' and r['eligibility']['verified_fields'] == ['age'] for r in found))
         finally:
             with connect_db('VECTOR') as conn: conn.execute('DELETE FROM document_vectors WHERE source_id = ANY(%s)',(ids,))
             with connect_db('PROGRAM') as conn: conn.execute('DELETE FROM document_jobs WHERE source_id = ANY(%s)',(ids,))

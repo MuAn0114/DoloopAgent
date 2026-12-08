@@ -60,7 +60,7 @@ services:
     build: {context: ., target: collector}
     profiles: ["automation"]
     restart: unless-stopped
-    command: ["/bin/sh", "-c", "python -m app.common.db.cli init && exec uvicorn app.collector.api:app --host 0.0.0.0 --port 3001"]
+    command: ["/bin/sh", "-c", "python -m app.common.db_cli init && exec uvicorn app.collector.api:app --host 0.0.0.0 --port 3001"]
     environment:
       <<: *databases
       GOV24_SERVICE_KEY: ${GOV24_SERVICE_KEY:-}
