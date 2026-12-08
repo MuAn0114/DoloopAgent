@@ -16,7 +16,7 @@ Redis는 AOF `appendfsync everysec`로 구성되어 직전 쓰기 일부를 잃�
 
 ## 기존 데이터 전환 전
 
-1. 기존 프로젝트 경로와 Compose 프로젝트 이름을 유지하세요. `program-data`, `vector-data`, `model-cache`, `n8n-data` 볼륨 이름은 기존과 같고 `redis-data`만 새로 추가됩니다. 프로젝트 이름/경로가 달라지면 빈 볼륨이 만들어질 수 있습니다. `docker compose ls`, `docker volume ls`로 이름을 확인하세요.
+1. 기존 프로젝트 경로와 Compose 프로젝트 이름을 유지하세요. `program-data`, `vector-data`, `n8n-data` 볼륨 이름은 기존과 같고 `redis-data`만 새로 추가됩니다. 임베딩 모델은 이미지에 들어 있어 예전 `model-cache` 볼륨은 더 이상 쓰지 않습니다(남아 있어도 지울 필요는 없습니다). 프로젝트 이름/경로가 달라지면 빈 볼륨이 만들어질 수 있습니다. `docker compose ls`, `docker volume ls`로 이름을 확인하세요.
 2. `.env`, CSV, 학습 결과와 모델을 복사해 보관하고 지원사업 DB·벡터 DB·n8n 데이터를 각각 백업·복원 검증하세요. DB는 쓰기를 중지한 후 다음과 같이 덤프할 수 있습니다. 파일에는 실제 데이터가 있으므로 Git이나 채팅에 올리지 마세요.
 
 ```bash
@@ -89,7 +89,7 @@ docker compose --profile automation up -d n8n
 
 ## 배포 및 자원 참고
 
-8개 Pod는 n8n, 공고 수집, 작업 큐(Redis + Outbox 사이드카), 문서 Worker, FastAPI, LangGraph, 지원사업 DB·벡터 DB(RDS)입니다. Compose에서는 사이드카가 별도 서비스라 9개 컨테이너가 보입니다. 이미지는 Pod별로 따로 빌드하며(`Dockerfile`의 `--target`) 크기는 수집·전달기·FastAPI 약 200MB, Worker·LangGraph 약 500~600MB입니다. readiness/liveness와 Secret 분리는 `k8s/`에 있고, CPU·메모리 제한, 인증·암호화와 관측성은 실제 부하에 맞춰 정해야 합니다. 실제 EKS 클러스터·외부 LLM·정부24·n8n 예약은 검증하지 않았습니다.
+8개 Pod는 n8n, 공고 수집, 작업 큐(Redis + Outbox 사이드카), 문서 Worker, FastAPI, LangGraph, 지원사업 DB·벡터 DB(RDS)입니다. Compose에서는 사이드카가 별도 서비스라 9개 컨테이너가 보입니다. 이미지는 Pod별로 따로 빌드하며(`Dockerfile`의 `--target`) 크기는 수집·전달기·FastAPI 약 200MB, Worker·LangGraph는 임베딩 모델(약 470MB)을 포함해 약 1GB입니다. readiness/liveness와 Secret 분리는 `k8s/`에 있고, CPU·메모리 제한, 인증·암호화와 관측성은 실제 부하에 맞춰 정해야 합니다. 실제 EKS 클러스터·외부 LLM·정부24·n8n 예약은 검증하지 않았습니다.
 
 아래는 **측정값이 아닌 초기 실험 예시**입니다. 작업 큐 Pod의 Outbox 사이드카 자원도 별도 요청해야 하고, 첫 임베딩 로딩·부하·장애 복구 중 피크에 따라 제한을 높여야 할 수 있습니다. DB 운영에서는 처리량·캐시·백업과 CPU 아키텍처를 고려하세요.
 
@@ -105,7 +105,7 @@ docker compose --profile automation up -d n8n
 | 벡터 DB | 250m / 1000m | 256Mi / 1Gi |
 | n8n | 100m / 1000m | 512Mi / 1Gi |
 
-모델 캐시를 서로 다른 노드의 LangGraph·Worker가 사용할 경우 각각 내려받거나 적합한 공유 볼륨이 필요합니다. Kubernetes에서 공통 ReadWriteOnce PVC를 여러 노드가 동시에 붙일 수 있다고 가정하지 마세요. 로그의 민감정보, DB 암호화, 사용자 인증과 백업을 검토한 뒤 운영 환경을 설계해야 합니다.
+임베딩 모델은 Worker·LangGraph 이미지에 들어 있어 Pod마다 내려받거나 공유 볼륨을 둘 필요가 없습니다. 로그의 민감정보, DB 암호화, 사용자 인증과 백업을 검토한 뒤 운영 환경을 설계해야 합니다.
 
 ## 이번 변경의 검증 범위
 

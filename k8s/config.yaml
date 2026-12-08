@@ -24,8 +24,6 @@ data:
   OUTBOX_REDELIVERY_SECONDS: "30"
   WORKER_LEASE_SECONDS: "300"
   WORKER_POLL_SECONDS: "3"
-  FASTEMBED_CACHE_PATH: /model-cache
-  HF_HOME: /model-cache/huggingface
   MODEL_PROVIDER: disabled
   OPENAI_API_URL: https://api.openai.com/v1/responses
   OPENAI_MODEL: ""
