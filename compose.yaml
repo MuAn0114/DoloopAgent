@@ -10,9 +10,6 @@ x-databases: &databases
   VECTOR_DB_NAME: ${VECTOR_DB_NAME:-documents}
   VECTOR_DB_USER: ${VECTOR_DB_USER:-documents}
   VECTOR_DB_PASSWORD: ${VECTOR_DB_PASSWORD:?VECTOR_DB_PASSWORD 설정 필요}
-x-cache: &cache
-  FASTEMBED_CACHE_PATH: /model-cache
-  HF_HOME: /model-cache/huggingface
 services:
   program-db:
     image: pgvector/pgvector:pg16
@@ -100,12 +97,11 @@ services:
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     environment:
-      <<: [*databases, *cache]
+      <<: *databases
       QUEUE_TRANSPORT: redis
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       WORKER_LEASE_SECONDS: ${WORKER_LEASE_SECONDS:-300}
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-3}
-    volumes: ["model-cache:/model-cache"]
     healthcheck:
       test: ["CMD", "python", "-m", "app.common.health", "worker"]
       interval: 30s
@@ -120,12 +116,11 @@ services:
     command: ["uvicorn", "app.rag.api:app", "--host", "0.0.0.0", "--port", "3002"]
     restart: unless-stopped
     environment:
-      <<: [*databases, *cache]
+      <<: *databases
       MODEL_PROVIDER: ${MODEL_PROVIDER:-disabled}
       OPENAI_API_URL: ${OPENAI_API_URL:-https://api.openai.com/v1/responses}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
-    volumes: ["model-cache:/model-cache"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3002/healthz', timeout=3)"]
       interval: 10s
@@ -172,6 +167,5 @@ services:
 volumes:
   program-data:
   vector-data:
-  model-cache:
   n8n-data:
   redis-data:
