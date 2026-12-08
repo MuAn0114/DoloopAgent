@@ -1,5 +1,5 @@
 """벡터 DB 스키마. pgvector 확장을 만들므로 rds_superuser 권한 계정으로 초기화한다."""
-from app.common.vector_db.connection import connect
+from app.common.db_connection import connect_db
 
 SCHEMA = '''
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -16,5 +16,5 @@ INSERT INTO schema_version VALUES (1) ON CONFLICT DO NOTHING;
 
 
 def initialize():
-    with connect() as conn:
+    with connect_db('VECTOR') as conn:
         conn.execute(SCHEMA)

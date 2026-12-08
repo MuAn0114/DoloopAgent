@@ -1,5 +1,5 @@
 """지원사업 DB 스키마와 기존 사업 DB에 대한 비파괴적 확장."""
-from app.common.program_db.connection import connect
+from app.common.db_connection import connect_db
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS schema_version (version integer PRIMARY KEY);
@@ -94,5 +94,5 @@ END $$;
 INSERT INTO schema_version VALUES (7) ON CONFLICT DO NOTHING;
 '''
 def initialize():
-    with connect() as conn:
+    with connect_db('PROGRAM') as conn:
         conn.execute(SCHEMA)
