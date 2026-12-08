@@ -63,18 +63,6 @@ def rank_programs(embedder, programs, queries, k=10, text_of=document_text):
     return rankings
 
 
-class E5Embedder:
-    """운영 Embedder(e5, 접두어, 400/50 조각)를 그대로 쓰는 어댑터."""
-    name = 'e5'
-
-    def __init__(self):
-        self._inner = embedding.Embedder()
-
-    def chunks(self, text): return self._inner.chunks(text)
-    def embed_passages(self, texts): return self._inner.embed_passages(texts)
-    def embed_query(self, text): return self._inner.embed_query(text)
-
-
 class MiniLMEmbedder:
     """이전 모델(paraphrase-multilingual-MiniLM): 접두어 없음, 100토큰/15겹침 조각."""
     name = 'minilm'
@@ -98,7 +86,7 @@ class MiniLMEmbedder:
         return self.embed_passages([text])[0]
 
 
-EMBEDDERS = {'minilm': MiniLMEmbedder, 'e5': E5Embedder}
+EMBEDDERS = {'minilm': MiniLMEmbedder, 'e5': embedding.Embedder}
 
 
 def load_programs(limit=None):

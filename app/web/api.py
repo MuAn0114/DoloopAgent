@@ -20,10 +20,6 @@ def create_app(transport=None, users=None, programs=None):
     def index():
         return FileResponse(WEB_DIR / 'index.html')
 
-    @app.post('/recommend', status_code=410)
-    def retired_recommend():
-        return {'detail': '가상 데이터 추천은 제거됐습니다. 실제 데이터 검색은 /database/search를 이용하세요.'}
-
     @app.get('/database/programs')
     def database_programs():
         try:
@@ -91,33 +87,14 @@ def create_app(transport=None, users=None, programs=None):
             message = '수집 서비스에 연결할 수 없습니다.' if env_name == 'COLLECTOR_URL' else '추천 서비스에 연결할 수 없습니다.'
             return JSONResponse(status_code=503, content={'status':'failed','message':message,'results':[]})
 
-    @app.get('/ingestion/latest')
-    async def latest(request: Request):
-        return await proxy(request, 'COLLECTOR_URL', '/ingestion/latest')
-
-    @app.post('/ingestion/direct')
-    async def direct(request: Request):
-        return await proxy(request, 'COLLECTOR_URL', '/ingestion/direct')
-
-    @app.post('/ingestion/preview')
-    async def preview(request: Request):
-        return await proxy(request, 'COLLECTOR_URL', '/ingestion/preview')
-
-    @app.post('/ingestion/n8n')
-    async def legacy_n8n(request: Request):
-        return await proxy(request, 'COLLECTOR_URL', '/ingestion/n8n')
-
-    @app.post('/database/search')
-    async def search(request: Request):
-        return await proxy(request, 'LANGGRAPH_URL', '/database/search')
-
-    @app.post('/database/recommend')
-    async def recommend(request: Request):
-        return await proxy(request, 'LANGGRAPH_URL', '/database/recommend')
-
-    @app.post('/chat')
-    async def chat(request: Request):
-        return await proxy(request, 'LANGGRAPH_URL', '/chat')
+    routes = (('GET', '/ingestion/latest', 'COLLECTOR_URL'), ('POST', '/ingestion/direct', 'COLLECTOR_URL'),
+              ('POST', '/ingestion/n8n', 'COLLECTOR_URL'),
+              ('POST', '/database/search', 'LANGGRAPH_URL'), ('POST', '/database/recommend', 'LANGGRAPH_URL'),
+              ('POST', '/chat', 'LANGGRAPH_URL'))
+    for method, path, env_name in routes:
+        async def forward(request: Request, path=path, env_name=env_name):
+            return await proxy(request, env_name, path)
+        app.add_api_route(path, forward, methods=[method])
 
     return app
 

@@ -23,15 +23,6 @@ OPTIONS = {'gender': GENDERS, 'job': JOBS, 'household': HOUSEHOLDS, 'income': IN
            'special': SPECIALS, 'life': LIVES, 'region': REGIONS, 'interests': INTERESTS}
 
 
-def invalid_fields(profile):
-    """선택지 밖의 값을 가진 항목 이름 목록. 비어 있는 값은 허용한다."""
-    bad = [name for name in ('gender', 'job', 'household', 'income', 'special', 'life', 'region')
-           if profile.get(name) not in (None, '') and profile[name] not in OPTIONS[name]]
-    if any(value not in INTERESTS for value in profile.get('interests') or []):
-        bad.append('interests')
-    return bad
-
-
 class RecommendationProfile(BaseModel):
     model_config = ConfigDict(extra='forbid')
 

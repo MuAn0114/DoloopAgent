@@ -1,7 +1,8 @@
 import os
 import unittest
 
-from app.common.embedding.evaluate import MiniLMEmbedder, E5Embedder, rank_programs, score
+from app.common.embedding.embedding import Embedder
+from app.common.embedding.evaluate import MiniLMEmbedder, rank_programs, score
 
 
 class FakeEmbedder:
@@ -53,7 +54,7 @@ class RealModelSmokeTest(unittest.TestCase):
         programs = [{'source_id': 'rent', 'title': '청년 월세 지원', 'target_description': '무주택 청년'},
                     {'source_id': 'job', 'title': '구직자 취업 지원금', 'target_description': '구직자'},
                     {'source_id': 'med', 'title': '임산부 의료비 지원', 'target_description': '임산부'}]
-        for cls in (MiniLMEmbedder, E5Embedder):
+        for cls in (MiniLMEmbedder, Embedder):
             ranked = rank_programs(cls(), programs, ['임산부 병원비'], k=3)
             self.assertEqual(len(ranked['임산부 병원비']), 3)
 

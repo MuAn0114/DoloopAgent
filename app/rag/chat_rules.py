@@ -3,6 +3,7 @@ import re
 
 from app.common.conditions import JOB_VALUES
 from app.common.profile_options import INTERESTS, REGIONS
+from app.rag.chat_llm import SENSITIVE
 
 _AGE = re.compile(r'(?<!\d)(?:만\s*)?(\d{1,3})\s*(?:살|세)')
 _TOPIC_MAX = 100
@@ -102,7 +103,7 @@ def rules_reply(conditions: dict, results: list) -> str:
         return '조건에 맞는 사업이 없어요. 위의 조건 칩에서 하나를 지워 보세요.'
     # 소득·특수·생애 값은 답변 문장에 넣지 않는다. 답변은 대화 기록으로 다시 쓰일 수 있다.
     terms = condition_terms({key: value for key, value in conditions.items()
-                             if key not in ('income', 'special', 'life')})
+                             if key not in SENSITIVE})
     count = len(results)
     head = (f"{'·'.join(terms)} 조건으로 {count}개를 찾았어요." if terms
             else f'지원사업을 {count}개 찾았어요.')

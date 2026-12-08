@@ -37,7 +37,6 @@ def create_app(client=None, mode='live') -> FastAPI:
         return JSONResponse(status_code=code, content=result)
 
     @app.post('/ingestion/direct')
-    @app.post('/ingestion/preview')  # 이전 로컬 호출 경로와 호환
     def direct(request: Request):
         return execute(request, 'direct')
 

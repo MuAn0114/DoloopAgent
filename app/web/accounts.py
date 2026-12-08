@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.common.http_guard import check_origin
-from app.common.profile_options import INTERESTS, OPTIONS, RecommendationProfile as ProfileBody, invalid_fields
+from app.common.profile_options import INTERESTS, OPTIONS, RecommendationProfile as ProfileBody
 
 COOKIE = 'doloop_session'
 SESSION_DAYS = 14
@@ -163,8 +163,6 @@ def register_accounts(app: FastAPI, users=None, programs=None):
     def put_profile(body: ProfileBody, request: Request):
         check_origin(request)
         profile = body.model_dump()
-        if invalid_fields(profile):
-            raise HTTPException(status_code=422, detail='선택지에 있는 값만 저장할 수 있습니다.')
         try:
             user_store().save_profile(require_user(request)['id'], profile)
         except HTTPException:

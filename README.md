@@ -48,7 +48,7 @@ docker compose --profile automation ps
 
 대화 화면의 조건 칩(회원은 저장된 프로필로 처음 채워짐)이 이 필터에 들어갑니다. 칩의 ✕로 지운 조건은 다음 메시지부터 필터에서 빠집니다. 칩에 있는 소득·특수·생애 조건도 필터에는 쓰지만 외부 LLM에는 보내지 않습니다. 화면에는 "대화 내용은 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요."라고 안내합니다.
 
-임베딩은 `intfloat/multilingual-e5-small`(400토큰 조각, 50토큰 겹침, `passage:`/`query:` 접두어)로 바뀌었습니다. worker·langgraph 컨테이너가 huggingface.co와 CDN(예: `us.aws.cdn.hf.co`)에 접속할 수 있어야 하며 모델은 model-cache 볼륨에 저장됩니다. 기존 MiniLM 벡터는 벡터 DB에 남지만 더 이상 쓰지 않고, 되돌리려면 다시 임베딩해야 합니다.
+임베딩은 `intfloat/multilingual-e5-small`(400토큰 조각, 50토큰 겹침, `passage:`/`query:` 접두어)로 바뀌었습니다. 모델은 이미지를 빌드할 때 받아 worker·langgraph 이미지의 `/opt/models`에 넣으므로, 실행 중에는 huggingface.co에 접속하지 않습니다(`HF_HUB_OFFLINE=1`). 빌드하는 곳에서만 huggingface.co와 CDN(예: `us.aws.cdn.hf.co`)에 접속할 수 있으면 됩니다. 기존 MiniLM 벡터는 벡터 DB에 남지만 더 이상 쓰지 않고, 되돌리려면 다시 임베딩해야 합니다.
 
 **전환 순서** (e5 벡터가 만들어질 때까지 검색 결과가 없거나 일부만 나옵니다)
 

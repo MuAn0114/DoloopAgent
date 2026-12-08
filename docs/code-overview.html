@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DoloopAgent 코드 정리본</title>
+<meta name="claude:search" content="정부 지원사업 추천 서비스 DoloopAgent의 코드 구조를 정리한 기술 문서입니다. 수집, 작업 큐, 임베딩, 자격 필터, 검색·채팅 그래프, 웹 게이트웨이를 기능별로 설명하고 전체 데이터 흐름도를 보여 줍니다. 코드 둘러보기, 아키텍처 개요, 온보딩 문서 성격의 페이지입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 새로 합류한 개발자가 읽는 기술 문서, 차분하고 촘촘하게
+   IDEA 엔지니어링 팀의 설계 리뷰 문서: 결론, 흐름도 한 장, 기능별 설명
+   PICTURE 두 줄 노선도: 위는 수집·색인, 아래는 검색·추천, 가운데 두 DB가 만나는 곳
+   COLOUR 흰 바탕과 검정 글자, 민트 #b8f5d0 한 가지를 DB와 핵심 수치에만
+   TYPE Space Grotesk 700 (제목·숫자) + Noto Sans KR (본문) + JetBrains Mono (코드)
+   LAYOUT 위: 제목과 요약 + 핵심 수치 / 그 아래 전체 폭 흐름도 / 이후 기능별 섹션과 표 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0f0e);--ink:light-dark(#111413,#eef2ef);--mute:light-dark(#555c58,#a3aca6);--line:light-dark(#dfe3e0,#2a302d);--mint:light-dark(#b8f5d0,#1f5a3a);--mintink:light-dark(#0b3d23,#b8f5d0);--panel:light-dark(#f5f7f6,#161a18);--code:light-dark(#f2f5f3,#151918)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3,.num{font-family:"Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.02em}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.08;margin:0 0 14px;text-wrap:balance}
+h2{font-size:clamp(24px,2.6vw,30px);line-height:1.2;margin:0 0 10px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.lede{font-size:17px;max-width:64ch}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.figs div{background:var(--bg);padding:14px 16px}
+.figs div.hi{background:var(--mint);color:var(--mintink)}
+.num{font-size:clamp(28px,3.4vw,38px);font-weight:700;line-height:1;white-space:nowrap}
+.figs span{display:block;font-size:14px;margin-top:6px}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-block:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px;border:1px solid var(--line)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--mint);color:var(--mintink);border-color:transparent;outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.scroll{overflow-x:auto}
+figure{margin:0}
+.flow{border:1px solid var(--line);background:var(--panel);padding:12px}
+.flow svg{display:block;width:100%;min-width:780px;height:auto}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:none}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+section.band+section.band{border-top:1px solid var(--line)}
+ul,ol{padding-left:1.2em;margin:0 0 12px}
+li{margin:4px 0}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.cb{position:relative;margin:12px 0 16px}
+.cb pre{margin:0;background:var(--code);border:1px solid var(--line);padding:14px 16px;font:13.5px/1.6 "JetBrains Mono",ui-monospace,monospace;overflow-x:auto}
+.cb pre code{background:none;padding:0;font-size:inherit}
+.cb button{position:absolute;top:6px;right:6px;font:13px "Noto Sans KR",sans-serif;padding:6px 10px;min-height:32px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}
+.cb button:focus-visible{outline:2px solid var(--mintink)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 16px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;font-size:14px;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:999px;background:var(--mint);color:var(--mintink);white-space:nowrap}
+.tag.off{background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;position:relative;padding:8px 0 8px 40px;border-bottom:1px solid var(--line);margin:0}
+.steps li::before{content:counter(s);position:absolute;left:0;top:8px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 13px/26px "Space Grotesk",sans-serif;text-align:center}
+.note{border-left:4px solid var(--mintink);background:var(--panel);padding:12px 16px;margin:12px 0}
+.note p:last-child{margin:0}
+@media(max-width:860px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700;flex:none}.stack td.n{text-align:right}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>DoloopAgent 코드 정리본</h1>
+      <p class="lede">정부24 지원사업 약 10,900건을 모아 두 개의 DB에 나눠 담고, 대화에서 모은 조건으로 거른 뒤 의미 검색으로 사업 후보를 골라 줍니다. 사업은 언제나 검색이 고르고, 외부 LLM은 답장 문장만 씁니다.</p>
+      <p class="mute small">기준: <code>claude/laughing-wright-m42hlx</code> 브랜치 <code>04c3d2b</code>. 이번 정리 커밋 두 개가 들어간 상태이며, 아직 main에 병합되지 않았습니다.</p>
+    </div>
+    <div class="figs" aria-label="핵심 수치">
+      <div><div class="num">6</div><span>실행 프로세스(Pod)</span></div>
+      <div><div class="num">2,895</div><span>Python 줄 수 (tools 포함)</span></div>
+      <div class="hi"><div class="num">−79</div><span>이번 정리로 줄어든 줄 수</span></div>
+      <div><div class="num">184</div><span>통과한 테스트 (DB·Redis 통합 포함)</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="섹션">
+  <a href="#flow">전체 흐름</a><a href="#collect">1. 수집</a><a href="#queue">2. 작업 큐</a><a href="#embed">3. 임베딩</a><a href="#filter">4. 자격 필터</a><a href="#rag">5. 검색·채팅</a><a href="#web">6. 웹·회원</a><a href="#ops">7. 운영 도구</a><a href="#map">폴더·API</a><a href="#changes">이번 정리</a>
+</nav>
+
+<section class="band" id="flow">
+  <div class="wrap">
+    <h2>데이터는 위 노선으로 들어오고, 아래 노선으로 나갑니다</h2>
+    <p>위 줄은 백그라운드에서 사업을 모아 벡터로 만드는 길이고, 아래 줄은 사용자가 질문할 때 지나는 길입니다. 두 길은 가운데 두 DB에서만 만납니다.</p>
+    <figure class="flow scroll">
+      <svg viewBox="0 0 980 410" role="img" aria-label="수집 경로는 n8n에서 수집 Pod, 지원사업 DB와 Outbox, Relay, Redis, Worker를 거쳐 벡터 DB로 간다. 검색 경로는 브라우저에서 웹 게이트웨이, LangGraph RAG를 거쳐 두 DB를 조회하고 선택적으로 외부 LLM을 부른다." font-family="Noto Sans KR, sans-serif" font-size="13">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g fill="currentColor" opacity=".55" font-size="12"><text x="20" y="24">수집·색인 (백그라운드)</text><text x="20" y="322">검색·추천 (사용자 요청)</text></g>
+        <g fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="20" y="40" width="130" height="52" rx="6"/><rect x="200" y="40" width="130" height="52" rx="6"/><rect x="430" y="40" width="130" height="52" rx="6"/><rect x="620" y="40" width="130" height="52" rx="6"/><rect x="820" y="40" width="140" height="52" rx="6"/>
+          <rect x="20" y="340" width="130" height="52" rx="6"/><rect x="200" y="340" width="150" height="52" rx="6"/><rect x="480" y="340" width="150" height="52" rx="6"/><rect x="790" y="340" width="170" height="52" rx="6" stroke-dasharray="5 4"/>
+        </g>
+        <g fill="#b8f5d0" stroke="#0b3d23" stroke-width="1.4"><rect x="290" y="186" width="220" height="60" rx="8"/><rect x="760" y="186" width="200" height="60" rx="8"/></g>
+        <g fill="#0b3d23" text-anchor="middle" font-weight="700"><text x="400" y="212">지원사업 DB</text><text x="860" y="212">벡터 DB</text></g>
+        <g fill="#0b3d23" text-anchor="middle" font-size="12"><text x="400" y="232">사업·회원·작업·Outbox</text><text x="860" y="232">pgvector 384차원</text></g>
+        <g fill="currentColor" text-anchor="middle" font-weight="700">
+          <text x="85" y="71">n8n</text><text x="265" y="71">수집 Pod</text><text x="495" y="71">Outbox Relay</text><text x="685" y="71">Redis</text><text x="890" y="71">문서 Worker</text>
+          <text x="85" y="371">브라우저</text><text x="275" y="371">웹 게이트웨이</text><text x="555" y="371">LangGraph RAG</text><text x="875" y="371" font-weight="500">외부 LLM (선택)</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)">
+          <path d="M150 66H198"/><path d="M265 92L330 184"/><path d="M470 184L490 94"/><path d="M560 66H618"/><path d="M750 66H818"/><path d="M900 92L880 184"/>
+          <path d="M838 92L512 206" stroke-dasharray="5 4"/>
+          <path d="M150 366H198"/><path d="M350 366H478"/><path d="M520 340L440 248"/><path d="M600 340L790 248"/><path d="M630 366H788" stroke-dasharray="5 4"/>
+          <path d="M250 340V94"/>
+        </g>
+        <g fill="currentColor" font-size="12" style="paint-order:stroke" stroke="var(--panel)" stroke-width="4">
+          <text x="174" y="58" text-anchor="middle">매일</text>
+          <text x="306" y="126">사업+작업 저장</text><text x="306" y="142" opacity=".7">한 트랜잭션</text>
+          <text x="488" y="146">Outbox 읽기</text>
+          <text x="589" y="58" text-anchor="middle">작업 ID</text>
+          <text x="784" y="58" text-anchor="middle">꺼내기</text>
+          <text x="898" y="146">벡터 저장</text>
+          <text x="596" y="128">임대·완료 기록</text>
+          <text x="174" y="358" text-anchor="middle">HTTP</text>
+          <text x="414" y="358" text-anchor="middle">/chat · 검색</text>
+          <text x="372" y="300">조건 필터·원문</text>
+          <text x="690" y="324">벡터 검색</text>
+          <text x="710" y="358" text-anchor="middle">답장 문장</text>
+          <text x="258" y="290">수동 수집</text>
+        </g>
+      </svg>
+      <figcaption>실선은 항상 일어나는 호출이고, 점선은 조건부 호출(작업 기록, 외부 LLM 설정 시)입니다. Redis는 "작업이 있다"는 알림만 전달하며, 작업 상태의 원본은 지원사업 DB입니다.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="collect">
+  <div class="wrap two">
+    <div>
+      <h2>1. 수집: 세 API를 끝까지 읽고 서비스ID로 묶습니다</h2>
+      <p><code>app/collector/</code>는 정부24의 목록·상세·지원조건 API를 페이지당 100건, 최대 200페이지까지 읽습니다. API가 알려준 전체 건수(<code>matchCount</code>)와 받은 건수가 맞아야 <span class="tag">complete</span>이고, 하나라도 모자라면 <span class="tag off">partial</span>로 표시합니다.</p>
+      <ol class="steps">
+        <li><b>조회</b> <code>Gov24Client.fetch</code>: 고정된 HTTPS 주소만 쓰고 리다이렉트를 따라가지 않습니다. 응답은 2MB로 제한하고, 응답에 인증키가 섞여 있으면 수집을 멈춥니다.</li>
+        <li><b>정규화</b> <code>normalize</code>: 세 API 결과를 서비스ID로 합칩니다. 상세가 두 건 이상이면 고르지 않고 비워 두며, 지원조건은 <code>JA0000</code> 형식 코드만 원문 그대로 보관합니다.</li>
+        <li><b>저장</b> <code>ProgramStore.upsert_many</code>: 행을 잠그고, 이번 수집에 빠진 필드는 기존 값을 유지합니다. 내용이 바뀌었으면 같은 트랜잭션에서 임베딩 작업도 등록합니다.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>동시 실행과 실패 처리</h3>
+      <p><code>CollectionRuntime</code>은 수집을 한 번에 하나만 돌립니다. 실행 중에 요청이 또 오면 409를 돌려줍니다. 오류는 종류별로 다른 상태 코드를 씁니다. 키가 없으면 503, 호출 한도에 걸리면 429, API 오류는 502예요. 메시지에는 키나 외부 응답 원문을 넣지 않습니다.</p>
+      <h3>두 개의 해시</h3>
+      <table class="stack"><thead><tr><th>해시</th><th>무엇으로 계산</th><th>쓰임</th></tr></thead><tbody>
+        <tr><td><code>content_hash</code></td><td>사업명·분야·목적·대상·내용 5개 필드</td><td>바뀌면 다시 임베딩</td></tr>
+        <tr><td><code>record_hash</code></td><td>수집 시각을 뺀 전체 레코드</td><td>바뀌면 행 갱신</td></tr>
+      </tbody></table>
+      <p class="small mute">저장은 <code>INGESTION_SAVE_DB=true</code>이고 실제 API 모드일 때만 합니다. 화면의 new/changed 비교는 프로세스 메모리 기준이라 재시작하면 초기화됩니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="queue">
+  <div class="wrap two">
+    <div>
+      <h2>2. 작업 큐: Redis는 알림이고, 원본은 PostgreSQL입니다</h2>
+      <p>사업 저장과 작업 등록이 같은 트랜잭션에서 일어나서 "사업은 저장됐는데 작업은 사라진" 상태가 생기지 않습니다. 이것을 <b>트랜잭션 Outbox</b> 패턴이라고 부릅니다. Redis가 날아가도 Relay가 DB를 보고 다시 채웁니다.</p>
+      <ol class="steps">
+        <li><b>등록</b> <code>enqueue_job</code>와 <code>add_outbox</code>가 <code>document_jobs</code>와 <code>document_outbox</code>에 함께 씁니다.</li>
+        <li><b>전달</b> Relay의 <code>publish_once</code>가 Outbox에서 한 건을 골라 Redis sorted set에 <code>ZADD</code>합니다. 30초 뒤에 다시 보낼 시각을 적어 둡니다.</li>
+        <li><b>임대</b> Worker가 <code>BZPOPMIN</code>으로 ID를 꺼내고, <code>claim_id</code>로 DB에서 300초 동안 임대합니다. 이미 다른 Worker가 가졌으면 그냥 넘어갑니다.</li>
+        <li><b>완료</b> <code>finish</code>는 사업 행과 작업 행을 잠근 상태에서만 벡터를 씁니다. 그사이 내용이 바뀌었으면 <code>superseded</code>로 끝냅니다.</li>
+        <li><b>재시도</b> <code>fail</code>은 최대 3번까지 다시 대기시킵니다. 기다리는 시간은 5초, 10초로 늘어나고 최대 30초입니다.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>중복과 유실을 막는 장치</h3>
+      <table class="stack"><thead><tr><th>상황</th><th>막는 방법</th></tr></thead><tbody>
+        <tr><td>같은 알림이 두 번 옴</td><td>sorted set은 같은 ID를 하나로 합치고, DB 임대가 한 Worker만 통과시킵니다</td></tr>
+        <tr><td>Redis 데이터 유실</td><td>Relay가 매번 pending·processing 작업을 Outbox에 다시 넣습니다</td></tr>
+        <tr><td>Worker가 처리 중 죽음</td><td>임대 시간이 지나면 다른 Worker가 다시 가져갑니다</td></tr>
+        <tr><td>재시도 한도 초과</td><td><code>EXPIRE_EXHAUSTED</code>가 failed로 바꾸고, 화면에서 수동 재시도할 수 있습니다</td></tr>
+        <tr><td>벡터 저장 후 DB 커밋 실패</td><td>재시도할 때 벡터 해시를 비교해 같은 내용은 다시 임베딩하지 않습니다</td></tr>
+      </tbody></table>
+      <p class="small mute">Worker와 Relay는 하트비트 테이블에 생존 시각을 남깁니다. <code>python -m app.common.health worker|relay</code>가 이 시각을 컨테이너 상태 검사에 씁니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="embed">
+  <div class="wrap two">
+    <div>
+      <h2>3. 임베딩: 512토큰 제한을 피해 400토큰씩 자릅니다</h2>
+      <p><code>app/common/embedding/embedding.py</code>는 CPU에서 도는 <code>intfloat/multilingual-e5-small</code>(384차원)을 fastembed로 불러옵니다. 모델은 처음 쓸 때 한 번만 불러옵니다.</p>
+      <ul>
+        <li>모델 토크나이저로 <b>400토큰씩, 50토큰을 겹쳐</b> 자릅니다 (<code>split_tokens</code>).</li>
+        <li>문서에는 <code>passage: </code>, 질문에는 <code>query: </code> 접두어를 붙입니다. e5 모델이 요구하는 규칙입니다.</li>
+        <li>임베딩하는 글은 <code>document_text</code>가 만드는 5개 필드뿐이고, <code>content_hash</code>와 같은 필드입니다. 그래서 신청기한만 바뀐 사업은 다시 임베딩하지 않습니다.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>벡터 저장 검사</h3>
+      <p><code>vector_literal</code>은 차원이 384인지, 숫자가 모두 유한한지, 전부 0인 벡터가 아닌지 확인합니다. 전부 0이면 코사인 검색이 깨지기 때문입니다. <code>VectorStore.replace</code>는 한 사업의 옛 조각 삭제와 새 조각 저장을 한 트랜잭션으로 묶습니다.</p>
+      <h3>모델 비교 도구</h3>
+      <p><code>python -m app.common.embedding.evaluate --cases 사례.json</code>은 이전 MiniLM 모델과 e5의 검색 품질을 hit@k와 MRR로 비교합니다. DB에는 SELECT만 실행합니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="filter">
+  <div class="wrap two">
+    <div>
+      <h2>4. 자격 필터: JA 코드를 열로 풀어 SQL로 거릅니다</h2>
+      <p><code>derive_conditions</code>(<code>app/common/conditions.py</code>)가 지원조건 원문을 검색용 열로 바꿉니다. 저장할 때 계산하고, 규칙이 바뀌면 <code>db_cli backfill</code>로 다시 계산합니다.</p>
+      <ul>
+        <li>조건 행이 정확히 1개일 때만 해석합니다. 0개면 <code>missing</code>, 2개 이상이면 <code>ambiguous</code>입니다.</li>
+        <li>소득·직업·가구·특수·생애 그룹에서 일부만 Y이면 그 값 목록을 저장합니다. 전부 Y이거나 전부 비어 있으면 "제한 없음"(NULL)입니다.</li>
+        <li>사업자·법인 코드가 일부만 Y이면 <code>business_only</code>가 되고, 검색에서 항상 빠집니다.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>검색 조건 만들기</h3>
+      <div class="cb"><button type="button" data-copy>복사</button><pre><code>-- 기본 필터 (항상 적용)
+age_start IS NOT NULL AND age_end IS NOT NULL
+AND NOT business_only AND personal_target IS NOT FALSE
+-- 프로필에 값이 있는 항목만 추가
+AND %s BETWEEN age_start AND age_end
+AND (job_targets IS NULL OR %s = ANY(job_targets))
+AND special_targets IS NULL   -- 특수 '해당없음'</code></pre></div>
+      <p class="small"><code>build_filter</code>는 열 이름을 코드 안의 고정 표에서만 가져오고, 사용자 값은 항상 SQL 파라미터로 넘깁니다. 지역과 선정기준은 JA 코드로 확인할 수 없어서 "공고 확인 필요"로 안내합니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="rag">
+  <div class="wrap">
+    <h2>5. 검색·채팅: 사업은 그래프가 고르고 LLM은 문장만 씁니다</h2>
+    <div class="two">
+      <div>
+        <h3>검색 그래프 <code>search_graph.py</code></h3>
+        <ol class="steps">
+          <li><b>eligible</b>: 자격 필터를 통과한 사업 ID를 모읍니다. 하나도 없으면 바로 빈 결과로 끝납니다.</li>
+          <li><b>search</b>: 질문을 임베딩해서 그 ID 안에서만 벡터 상위 200개를 찾습니다.</li>
+          <li><b>combine</b>: 벡터의 해시가 현재 사업과 다르면 오래된 벡터이므로 버립니다. 사업마다 가장 비슷한 조각 하나만 남기고, 상위 10개를 돌려줍니다.</li>
+        </ol>
+        <h3>채팅 그래프 <code>chat_graph.py</code></h3>
+        <ol class="steps">
+          <li><b>understand</b>: 마지막 사용자 메시지에서 조건을 뽑습니다. LLM이 꺼져 있거나 실패하면 키워드 규칙(<code>chat_rules.extract</code>)으로 대신합니다.</li>
+          <li><b>apply</b>: 화면 조건 칩과 합칩니다. 칩에서 ✕로 지운 항목은 <code>clear</code>로 빠집니다.</li>
+          <li><b>retrieve</b>: 주제·지역·직업·관심 분야로 검색어를 만들고 검색 그래프를 돌려 5개를 고릅니다.</li>
+          <li><b>reply</b>: LLM 답장을 검사해서 통과하면 쓰고, 아니면 규칙 답장으로 대신합니다.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>외부로 나가는 정보</h3>
+        <div class="note"><p>소득·특수·생애 조건은 <code>SENSITIVE</code>로 묶어 외부 LLM에 보내지 않습니다. 자격 필터에만 씁니다. 대화 기록도 사용자 메시지 최근 6개만 보내고, 서버에 저장하지 않습니다.</p></div>
+        <h3>LLM 답장 검사 <code>reply_ok</code></h3>
+        <ul>
+          <li><code>[번호]</code>가 실제 결과 범위 안에 있어야 합니다.</li>
+          <li>따옴표로 인용한 사업명이 실제 결과의 사업명과 맞아야 합니다. 없는 사업을 지어내는 것을 막습니다.</li>
+          <li>"신청 가능합니다"처럼 자격을 단정하는 표현은 <code>guard_explanation</code>이 막습니다.</li>
+        </ul>
+        <h3>LLM 설정</h3>
+        <p><code>MODEL_PROVIDER=disabled</code>(기본값)이면 외부 호출 없이 규칙만 씁니다. <code>external</code>이면 OpenAI Responses API를 부릅니다. 주소는 인증정보가 없는 HTTPS만 허용하고, 실패 메시지에 응답 원문을 넣지 않습니다.</p>
+        <p class="small mute"><code>/database/recommend</code>(결과마다 LLM 설명을 붙이는 예전 추천)는 화면에서 쓰지 않지만, 외부 사용 여부를 확인하기 전까지 남겨 두었습니다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="web">
+  <div class="wrap two">
+    <div>
+      <h2>6. 웹 게이트웨이: 화면과 회원은 직접, 나머지는 전달</h2>
+      <p><code>app/web/api.py</code>는 정적 화면을 내려주고, 수집과 검색 요청은 경로 표 하나를 보고 다른 Pod로 넘깁니다. 수집은 900초, 검색은 120초까지 기다립니다. 리다이렉트는 따라가지 않고, 브라우저 헤더는 전달하지 않습니다.</p>
+      <div class="cb"><button type="button" data-copy>복사</button><pre><code>routes = (('GET',  '/ingestion/latest', 'COLLECTOR_URL'),
+          ('POST', '/ingestion/direct', 'COLLECTOR_URL'),
+          ('POST', '/ingestion/n8n',    'COLLECTOR_URL'),
+          ('POST', '/database/search',  'LANGGRAPH_URL'),
+          ('POST', '/database/recommend','LANGGRAPH_URL'),
+          ('POST', '/chat',             'LANGGRAPH_URL'))
+for method, path, env_name in routes:
+    async def forward(request: Request, path=path, env_name=env_name):
+        return await proxy(request, env_name, path)
+    app.add_api_route(path, forward, methods=[method])</code></pre></div>
+    </div>
+    <div>
+      <h3>회원과 보안 <code>accounts.py</code></h3>
+      <ul>
+        <li>비밀번호는 scrypt(n=2¹⁴)로 해시합니다. 가입하지 않은 이메일도 가짜 해시를 계산해서, 응답 시간으로 가입 여부를 알 수 없게 합니다.</li>
+        <li>세션 토큰은 SHA-256 해시만 DB에 저장합니다. 쿠키는 14일, HttpOnly, SameSite=Lax입니다.</li>
+        <li>가입과 로그인은 스레드 4개로 제한합니다. 해시 1회에 16MiB와 약 50ms가 들기 때문입니다.</li>
+        <li><code>check_origin</code>은 다른 사이트에서 보낸 쓰기 요청(CSRF)을 403으로 막습니다. <code>hide_validation_input</code>은 422 응답에 입력값을 돌려주지 않습니다.</li>
+      </ul>
+      <h3>홈 화면 "마감 임박"</h3>
+      <p><code>deadline()</code>이 신청기한 문장에서 마감일을 읽습니다(예: "2026. 3. 6. ~ 3. 20."). 날짜를 읽을 수 없는 사업은 제외합니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="ops">
+  <div class="wrap">
+    <h2>7. 운영 도구: 명령 네 개로 DB와 큐를 관리합니다</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>명령</th><th>하위 명령</th><th>하는 일</th></tr></thead><tbody>
+      <tr><td><code>python -m app.common.db_cli</code></td><td><code>init [--db program|vector|all]</code></td><td>스키마 생성·확장. 여러 번 실행해도 안전합니다</td></tr>
+      <tr><td></td><td><code>backfill [--all]</code></td><td>저장된 원문으로 content_hash와 조건 열 재계산</td></tr>
+      <tr><td></td><td><code>import-csv --public --conditions</code></td><td>CSV 두 개를 서비스ID로 연결해 가져오기. 중복 ID는 모두 제외</td></tr>
+      <tr><td><code>python -m app.common.jobs_cli</code></td><td><code>enqueue-existing --limit N</code></td><td>아직 작업이 없는 사업을 최대 1000건씩 큐에 등록</td></tr>
+      <tr><td></td><td><code>retry-failed</code>, <code>requeue-current</code>, <code>status</code></td><td>실패 작업 재시도, 특정 사업 재색인, 큐 상태 요약</td></tr>
+      <tr><td><code>python -m app.common.health</code></td><td><code>worker</code> | <code>relay</code></td><td>Redis 응답과 하트비트로 컨테이너 상태 검사</td></tr>
+      <tr><td><code>tools/gov24_export_csv.py</code></td><td><code>--page-size --max-pages</code></td><td>정부24 세 API를 Excel용 CSV로 내보내기. 수식 주입을 막습니다. 표준 라이브러리만 쓰는 단독 도구입니다</td></tr>
+    </tbody></table></div>
+  </div>
+</section>
+
+<section class="band" id="map">
+  <div class="wrap two">
+    <div>
+      <h2>폴더별 역할과 크기</h2>
+      <table class="stack"><thead><tr><th>폴더</th><th>Pod</th><th>하는 일</th><th class="n">줄</th></tr></thead><tbody>
+        <tr><td><code>collector/</code></td><td>공고 수집</td><td>API 조회·정규화·저장</td><td class="n">355</td></tr>
+        <tr><td><code>relay/</code></td><td>작업 큐 사이드카</td><td>Outbox → Redis</td><td class="n">60</td></tr>
+        <tr><td><code>worker/</code></td><td>문서 Worker</td><td>임베딩 → 벡터 DB</td><td class="n">72</td></tr>
+        <tr><td><code>web/</code></td><td>FastAPI</td><td>화면·회원·전달</td><td class="n">292</td></tr>
+        <tr><td><code>rag/</code></td><td>LangGraph</td><td>검색·채팅 그래프, LLM</td><td class="n">707</td></tr>
+        <tr><td><code>common/</code></td><td>공용</td><td>두 DB, 임베딩, 큐, 조건</td><td class="n">1,112</td></tr>
+        <tr><td><code>tools/</code></td><td>로컬 도구</td><td>CSV 내보내기</td><td class="n">297</td></tr>
+      </tbody></table>
+    </div>
+    <div>
+      <h2>API 경로</h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>경로</th><th>처리</th><th>화면</th></tr></thead><tbody>
+        <tr><td><code>/auth/*</code>, <code>/me/profile</code>, <code>/profile/options</code></td><td>web</td><td><span class="tag">사용</span></td></tr>
+        <tr><td><code>GET /programs/closing-soon</code></td><td>web</td><td><span class="tag">사용</span></td></tr>
+        <tr><td><code>GET /database/programs</code>, <code>/jobs/*</code></td><td>web</td><td><span class="tag">사용</span></td></tr>
+        <tr><td><code>/ingestion/latest|direct|n8n</code></td><td>→ collector</td><td><span class="tag">사용</span></td></tr>
+        <tr><td><code>POST /database/search</code>, <code>/chat</code></td><td>→ rag</td><td><span class="tag">사용</span></td></tr>
+        <tr><td><code>GET /programs/by-field</code></td><td>web</td><td><span class="tag off">미사용</span></td></tr>
+        <tr><td><code>POST /database/recommend</code></td><td>→ rag</td><td><span class="tag off">미사용</span></td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="changes">
+  <div class="wrap">
+    <h2>이번 정리: 동작은 그대로 두고 79줄을 덜어냈습니다</h2>
+    <p>두 커밋 모두 테스트 전용 PostgreSQL·Redis를 띄워 전체 테스트를 돌렸고, 정리 전과 같은 184개가 통과한 뒤에 반영했습니다. 건너뛴 4개는 실제 모델 다운로드나 브라우저가 필요한 테스트입니다.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>커밋</th><th>바꾼 것</th><th>이유</th></tr></thead><tbody>
+      <tr><td><code>2c1e185</code></td><td>게이트웨이 프록시 라우트 7개 → 표 하나</td><td>경로만 다른 복사본</td></tr>
+      <tr><td></td><td><code>invalid_fields</code> 삭제</td><td>Pydantic 모델이 이미 같은 검사를 함</td></tr>
+      <tr><td></td><td>민감 조건 목록을 <code>SENSITIVE</code> 하나로</td><td>두 곳이 따로 바뀌면 민감 정보가 문장에 섞일 수 있음</td></tr>
+      <tr><td></td><td><code>program_db</code>·<code>vector_db/connection.py</code> 삭제</td><td>한 줄 래퍼</td></tr>
+      <tr><td></td><td><code>E5Embedder</code> 삭제, Protocol 2개 삭제</td><td>호출을 넘기기만 하거나 구현이 하나뿐</td></tr>
+      <tr><td></td><td><code>db_cli index</code> 삭제</td><td><code>jobs_cli enqueue-existing</code>과 중복</td></tr>
+      <tr><td></td><td>마감 임박 조회가 필요한 열만 읽음</td><td>홈 화면마다 수천 행을 통째로 읽던 것</td></tr>
+      <tr><td></td><td><code>conditions_extracted</code> 삭제, 미리보기 해시 재사용</td><td>늘 None인 필드, 중복 해시 코드</td></tr>
+      <tr><td><code>04c3d2b</code></td><td><code>/ingestion/preview</code>, <code>/recommend</code> 삭제</td><td>화면과 n8n이 쓰지 않는 예전 호환 경로</td></tr>
+    </tbody></table></div>
+    <h3>남은 후보</h3>
+    <p><code>/database/recommend</code>(약 170줄)와 <code>/programs/by-field</code>(약 15줄)는 화면에서 쓰지 않습니다. 운영 로그로 외부 호출이 없다는 것을 확인한 뒤에 지우는 것을 권합니다.</p>
+  </div>
+</section>
+
+<script>
+{
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      const text = b.nextElementSibling.textContent;
+      try { await navigator.clipboard.writeText(text); b.textContent = '복사됨'; }
+      catch (e) { b.textContent = '복사 실패'; }
+      setTimeout(() => { b.textContent = '복사'; }, 1500);
+    });
+  }
+}
+</script>
+</body>
+</html>
