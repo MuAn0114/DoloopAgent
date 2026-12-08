@@ -255,12 +255,14 @@ function chatTerms(c) {
   if (c.topic) terms.push({label: `“${c.topic}”`, clear: () => { c.topic = null; }});
   return terms;
 }
-function renderChips() {
+let shownTerms = new Set();
+function renderChips(markNew) {
   const box = $('chat-chips'); box.replaceChildren();
   const terms = chatTerms(chat.conditions);
+  const before = shownTerms; shownTerms = new Set(terms.map((t) => t.label));
   if (!terms.length) { box.append(el('span', 'muted small', '아직 없어요. 대화하면 여기에 모여요.')); return; }
   for (const term of terms) {
-    const chip = el('span', 'chip', term.label), x = el('button', 'chip-x', '✕');
+    const chip = el('span', markNew && !before.has(term.label) ? 'chip is-new' : 'chip', term.label), x = el('button', 'chip-x', '✕');
     x.type = 'button'; x.setAttribute('aria-label', `${term.label} 조건 지우기`);
     // 칩을 지워도 요청을 보내지 않는다. 다음 메시지에 지운 상태로 보내므로 되살아나지 않는다.
     // 요청 중에는 지울 수 없다. 응답 조건이 지운 값을 되살리기 때문이다.
@@ -275,14 +277,18 @@ function renderChips() {
 function resultCard(row) {
   const p = row.program || {}, article = el('article'), details = el('details'), summary = el('summary');
   const benefit = (p.benefit_description || '').replace(/\s+/g, ' ').trim();
-  summary.append(el('strong', '', p.title || '사업명 확인 필요'),
-    el('span', 'summary-meta', ` · ${p.organization || '담당 기관 확인 필요'}${benefit ? ' · ' + benefit.slice(0, 60) + (benefit.length > 60 ? '…' : '') : ''}`));
+  const meta = el('span', 'summary-meta');
+  meta.append(el('span', 'summary-org', p.organization || '담당 기관 확인 필요'));
+  if (benefit) meta.append(el('span', 'summary-benefit', benefit.slice(0, 60) + (benefit.length > 60 ? '…' : '')));
+  summary.append(el('strong', 'summary-title', p.title || '사업명 확인 필요'), meta);
   const dl = el('dl');
   field(dl, '지원 대상', p.target_description); field(dl, '지원 내용', p.benefit_description);
   field(dl, '신청 기간', p.application_period); field(dl, '선정 기준', p.source_fields && p.source_fields.selection_criteria);
   field(dl, '자격 확인', row.reason);
   details.append(summary, dl);
-  const link = p.source_url && safeLink(p.source_url, '공고 원문 보기 →'); if (link) details.append(link);
+  // 펼친 카드가 대화창 아래로 잘리지 않게 보이는 곳까지 스크롤한다.
+  details.addEventListener('toggle', () => { if (details.open) details.scrollIntoView({block: 'nearest', behavior: motionOK() ? 'smooth' : 'auto'}); });
+  const link = p.source_url && safeLink(p.source_url, '공고 원문 보기'); if (link) details.append(link);
   article.append(details); return article;
 }
 function appendBot(data, error) {
@@ -291,8 +297,21 @@ function appendBot(data, error) {
   if (data.fallback_notice) msg.append(el('p', 'chat-fallback', data.fallback_notice));
   const results = data.results || [];
   if (results.length) { const box = el('div', 'chat-results program-results'); results.forEach((row) => box.append(resultCard(row))); msg.append(box); }
-  if (results.length && data.notice) msg.append(el('p', 'chat-result-notice muted small', data.notice));
-  $('chat-log').append(msg); return msg;
+  // 안내 문구는 가장 최근 결과 아래에만 둔다. 매 답장마다 반복하지 않는다.
+  if (results.length && data.notice) { $('chat-log').querySelectorAll('.chat-result-notice').forEach((n) => n.remove()); msg.append(el('p', 'chat-result-notice', data.notice)); }
+  $('chat-log').append(msg); scrollLog(); return msg;
+}
+const motionOK = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function scrollLog() { const log = $('chat-log'); log.scrollTo({top: log.scrollHeight, behavior: motionOK() ? 'smooth' : 'auto'}); }
+function typingRow() {
+  // .bot 클래스를 붙이지 않는다. 답장 수를 세는 곳에 섞이지 않게 한다.
+  const row = el('div', 'chat-msg pending'), bubble = el('div', 'typing');
+  bubble.append(el('span', 'dot'), el('span', 'dot'), el('span', 'dot'), el('span', 'typing-label', '입력 중…'));
+  row.append(bubble); return row;
+}
+function fitInput() {
+  const input = $('chat-input'); input.style.height = '';
+  if (input.value) { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; }
 }
 async function sendChat(text) {
   const content = (text || '').trim().slice(0, 500);
@@ -302,24 +321,29 @@ async function sendChat(text) {
   chat.busy = true; input.disabled = true; button.disabled = true; renderChips();
   chat.messages.push({role: 'user', content});
   const mine = el('div', 'chat-msg user'); mine.append(el('p', 'chat-text', content)); $('chat-log').append(mine);
-  const pending = el('div', 'chat-msg pending', '조건을 정리하고 사업을 찾고 있어요…'); $('chat-log').append(pending);
-  mine.scrollIntoView({block: 'nearest'});
+  input.value = ''; fitInput();
+  const pending = typingRow(); $('chat-log').append(pending); scrollLog();
   try {
     const data = await send('/chat', 'POST', {messages: chat.messages.slice(-10), conditions: chat.conditions});
     // 답장이 길어도 다음 요청의 메시지 길이 제한(500자)을 넘지 않게 자른다.
     chat.messages.push({role: 'assistant', content: String(data.reply || '').slice(0, 500) || '결과를 확인하세요.'});
-    chat.conditions = {...seedConditions(null), ...data.conditions}; renderChips();
+    chat.conditions = {...seedConditions(null), ...data.conditions}; renderChips(true);
     pending.remove(); appendBot(data);
   } catch (error) {
     const message = error.status === 422 ? '메시지나 조건을 처리하지 못했어요. 500자 이하로 다시 적어 주세요.'
       : error.status ? error.message : '추천 서비스에 연결할 수 없어요.';
     pending.remove(); appendBot({reply: message}, true);
+    // 보내지 못한 글은 입력창에 되돌려 다시 쓰지 않아도 되게 한다.
+    if (!input.value) { input.value = content; fitInput(); }
   } finally {
-    chat.busy = false; input.disabled = false; button.disabled = false; renderChips(); input.value = ''; input.focus();
-    mine.scrollIntoView({block: 'start'});
+    chat.busy = false; input.disabled = false; button.disabled = false; renderChips(); input.focus();
   }
 }
 $('chat-form').addEventListener('submit', (event) => { event.preventDefault(); sendChat($('chat-input').value); });
+$('chat-input').addEventListener('input', fitInput);
+// 대화창 높이를 화면에 맞추려고 상단 메뉴 높이를 CSS 변수로 둔다.
+function syncHeaderHeight() { document.documentElement.style.setProperty('--header-h', `${document.querySelector('.site-header').offsetHeight}px`); }
+window.addEventListener('resize', syncHeaderHeight); syncHeaderHeight();
 $('chat-input').addEventListener('keydown', (event) => {
   // Enter는 보내기, Shift+Enter는 줄바꿈. 한글 조합 중 Enter는 무시한다.
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('chat-form').requestSubmit(); }
