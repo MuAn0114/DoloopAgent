@@ -21,7 +21,7 @@ class Gov24IngestionTest(unittest.TestCase):
 
     def test_preview_new_then_unchanged(self):
         client = TestClient(create_ingestion_app(self.client, 'test'))
-        response = client.post('/ingestion/preview')
+        response = client.post('/ingestion/direct')
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body['mode'], 'test')
@@ -29,10 +29,10 @@ class Gov24IngestionTest(unittest.TestCase):
         self.assertEqual([x['change'] for x in body['results']], ['new', 'new'])
         self.assertIsNone(body['results'][0]['program']['source_url'])
         self.assertEqual(body['results'][0]['program']['conditions_raw'][0]['JA0110'], 19)
-        self.assertEqual([x['change'] for x in client.post('/ingestion/preview').json()['results']], ['unchanged', 'unchanged'])
+        self.assertEqual([x['change'] for x in client.post('/ingestion/direct').json()['results']], ['unchanged', 'unchanged'])
         # 애플리케이션 재시작은 메모리 상태를 보존하지 않는다.
         restarted = TestClient(create_ingestion_app(self.client, 'test'))
-        self.assertEqual(restarted.post('/ingestion/preview').json()['results'][0]['change'], 'new')
+        self.assertEqual(restarted.post('/ingestion/direct').json()['results'][0]['change'], 'new')
 
     def test_changed_vs_unchanged_timestamp(self):
         rows = self.client.payload
@@ -145,7 +145,7 @@ class Gov24IngestionTest(unittest.TestCase):
         secret = 'TEST_FAKE_SECRET'
         class Failure:
             def fetch(self, endpoint, page, per_page): raise CollectionError('비밀 '+secret)
-        response = TestClient(create_ingestion_app(Failure(), 'test')).post('/ingestion/preview')
+        response = TestClient(create_ingestion_app(Failure(), 'test')).post('/ingestion/direct')
         self.assertEqual(response.status_code, 502)
         self.assertNotIn(secret, response.text)
         self.assertEqual(response.json()['status'], 'failed')

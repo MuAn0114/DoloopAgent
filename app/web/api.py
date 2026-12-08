@@ -20,10 +20,6 @@ def create_app(transport=None, users=None, programs=None):
     def index():
         return FileResponse(WEB_DIR / 'index.html')
 
-    @app.post('/recommend', status_code=410)
-    def retired_recommend():
-        return {'detail': '가상 데이터 추천은 제거됐습니다. 실제 데이터 검색은 /database/search를 이용하세요.'}
-
     @app.get('/database/programs')
     def database_programs():
         try:
@@ -92,7 +88,7 @@ def create_app(transport=None, users=None, programs=None):
             return JSONResponse(status_code=503, content={'status':'failed','message':message,'results':[]})
 
     routes = (('GET', '/ingestion/latest', 'COLLECTOR_URL'), ('POST', '/ingestion/direct', 'COLLECTOR_URL'),
-              ('POST', '/ingestion/preview', 'COLLECTOR_URL'), ('POST', '/ingestion/n8n', 'COLLECTOR_URL'),
+              ('POST', '/ingestion/n8n', 'COLLECTOR_URL'),
               ('POST', '/database/search', 'LANGGRAPH_URL'), ('POST', '/database/recommend', 'LANGGRAPH_URL'),
               ('POST', '/chat', 'LANGGRAPH_URL'))
     for method, path, env_name in routes:
