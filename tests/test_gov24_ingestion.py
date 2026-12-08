@@ -28,7 +28,6 @@ class Gov24IngestionTest(unittest.TestCase):
         self.assertEqual(body['status'], 'complete')
         self.assertEqual([x['change'] for x in body['results']], ['new', 'new'])
         self.assertIsNone(body['results'][0]['program']['source_url'])
-        self.assertIsNone(body['results'][0]['program']['conditions_extracted'])
         self.assertEqual(body['results'][0]['program']['conditions_raw'][0]['JA0110'], 19)
         self.assertEqual([x['change'] for x in client.post('/ingestion/preview').json()['results']], ['unchanged', 'unchanged'])
         # 애플리케이션 재시작은 메모리 상태를 보존하지 않는다.

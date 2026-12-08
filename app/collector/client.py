@@ -1,6 +1,6 @@
 """Swagger 기준 페이지 조회. 인증키는 서비스 프로세스 환경에서만 주입한다."""
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
@@ -20,10 +20,6 @@ class MissingKeyError(CollectionError):
 
 class RateLimitError(CollectionError):
     """공공데이터 API가 HTTP 429를 반환한 경우다."""
-
-
-class PageClient(Protocol):
-    def fetch(self, endpoint: str, page: int, per_page: int) -> dict[str, Any]: ...
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -74,7 +70,7 @@ class Pages:
     requests: int
 
 
-def collect_pages(client: PageClient, endpoint: str, per_page: int = 100, max_pages: int = 200) -> Pages:
+def collect_pages(client, endpoint: str, per_page: int = 100, max_pages: int = 200) -> Pages:
     """끝 페이지 또는 상한까지만 조회한다. 상한 도달은 전체 수집 성공이 아니다."""
     # 2026-12 전체 약 10,900건(100건 × 109페이지). 상한은 그 약 2배.
     if endpoint not in ENDPOINTS or not 1 <= per_page <= 100 or not 1 <= max_pages <= 200:

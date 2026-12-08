@@ -150,10 +150,10 @@ class ProgramStore:
     def closing_soon(self, today, limit=6):
         """신청기한 원문에서 날짜를 읽을 수 있는 사업만 마감일 순으로 돌려준다."""
         with connect_db('PROGRAM') as conn:
-            rows = conn.execute(r"SELECT * FROM programs WHERE application_period ~ '20[0-9]{2}'").fetchall()
-        dated = [(end, row) for row in rows if (end := deadline(row['application_period'])) and end >= today]
-        dated.sort(key=lambda pair: (pair[0], pair[1]['source_id']))
-        return [{**row, 'deadline': end.isoformat()} for end, row in dated[:limit]]
+            rows = conn.execute(r"SELECT source_id, application_period FROM programs WHERE application_period ~ '20[0-9]{2}'").fetchall()
+        dated = sorted((end, row['source_id']) for row in rows if (end := deadline(row['application_period'])) and end >= today)[:limit]
+        full = self.get_many([source_id for _, source_id in dated])
+        return [{**full[source_id], 'deadline': end.isoformat()} for end, source_id in dated if source_id in full]
 
 
 FULL_DATE = re.compile(r'(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})')

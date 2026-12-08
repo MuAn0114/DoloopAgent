@@ -1,12 +1,11 @@
 """세 API를 끝 페이지(상한 200페이지)까지 읽어 ID 기준으로 조합하는 수집 서비스."""
-from app.collector.client import ENDPOINTS, CollectionError, PageClient, collect_pages
+from app.collector.client import ENDPOINTS, collect_pages
 from app.collector.normalize import normalize
-from app.collector.store import PreviewStore
 
 
 class CollectionService:
     """세 API 모두 성공한 뒤에만 메모리 비교 상태를 갱신한다."""
-    def __init__(self, client: PageClient, store: PreviewStore, mode: str):
+    def __init__(self, client, store, mode: str):
         self.client, self.store, self.mode = client, store, mode
 
     def preview(self):
