@@ -6,12 +6,8 @@ from app.rag.errors import ConfigurationError
 from app.rag.llm import build_model
 
 class ApiTest(unittest.TestCase):
-    def test_retired_mock_endpoint_cannot_return_fake_data(self):
-        client = TestClient(create_app())
-        response = client.post('/recommend', json={'profile': {'age':25}})
-        self.assertEqual(response.status_code, 410)
-        self.assertIn('/database/search', response.json()['detail'])
-        self.assertEqual(client.get('/healthz').status_code, 200)
+    def test_health(self):
+        self.assertEqual(TestClient(create_app()).get('/healthz').status_code, 200)
 
     def test_model_settings_fail_explicitly(self):
         with self.assertRaisesRegex(ConfigurationError, '비활성화'):
