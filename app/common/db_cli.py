@@ -1,4 +1,4 @@
-"""python -m app.common.db_cli: DB 초기화, CSV 가져오기, 인덱싱.
+"""python -m app.common.db_cli: DB 초기화, CSV 가져오기, 조건 재계산. 색인 등록은 jobs_cli enqueue-existing.
 
 두 DB는 나중에 각각 RDS로 옮기므로 init은 --db로 하나씩 초기화할 수 있다.
 """
@@ -33,7 +33,6 @@ def main():
     init.add_argument('--db', choices=list(TARGETS), default='all', help='초기화할 DB (기본: all)')
     imp = sub.add_parser('import-csv')
     imp.add_argument('--public', required=True); imp.add_argument('--conditions', required=True)
-    idx = sub.add_parser('index'); idx.add_argument('--limit', type=int, default=20)
     bf = sub.add_parser('backfill'); bf.add_argument('--limit', type=positive_int, default=500)
     bf.add_argument('--after', default=None, help='이 source_id 다음부터 처리'); bf.add_argument('--all', action='store_true')
     args = parser.parse_args()
@@ -42,13 +41,9 @@ def main():
     elif args.command == 'backfill':
         from app.common.program_db.programs import ProgramStore
         result = ProgramStore().backfill(None if args.all else args.limit, after=args.after)
-    elif args.command == 'import-csv':
+    else:
         from app.common.program_db.csv_import import import_csv
         result = import_csv(args.public, args.conditions)
-    else:
-        # 기존 index 명령도 실제 임베딩은 Worker에 맡긴다.
-        from app.common.jobs import JobQueue
-        result = {'registered': JobQueue().enqueue_existing(args.limit), 'status': 'queued'}
     print(json.dumps(result, ensure_ascii=False))
     if result.get('failed', 0): raise SystemExit(1)
 

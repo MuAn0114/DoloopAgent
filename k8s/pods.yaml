@@ -127,9 +127,6 @@ spec:
             initialDelaySeconds: 120
             periodSeconds: 30
             timeoutSeconds: 8
-          volumeMounts: [{name: model-cache, mountPath: /model-cache}]
-      # shortcut: Pod가 뜰 때마다 임베딩 모델을 내려받는다. 시작이 느려지면 모델을 이미지에 넣거나 EFS로 옮긴다.
-      volumes: [{name: model-cache, emptyDir: {}}]
 
 # ---------- 5. FastAPI Pod: 웹 화면·회원·요청 전달 (유일한 외부 공개 지점) ----------
 ---
@@ -203,9 +200,6 @@ spec:
             - {name: OPENAI_API_KEY, valueFrom: {secretKeyRef: {name: doloop-openai, key: OPENAI_API_KEY, optional: true}}}
           readinessProbe: {httpGet: {path: /healthz, port: 3002}, periodSeconds: 10}
           livenessProbe: {httpGet: {path: /healthz, port: 3002}, periodSeconds: 20}
-          volumeMounts: [{name: model-cache, mountPath: /model-cache}]
-      # shortcut: worker와 같다. 모델을 Pod 시작 후 첫 검색 때 내려받는다.
-      volumes: [{name: model-cache, emptyDir: {}}]
 ---
 apiVersion: v1
 kind: Service
