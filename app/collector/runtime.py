@@ -31,7 +31,7 @@ class CollectionRuntime:
                 # 실제 수집만 저장한다. 사업과 큐 등록은 같은 DB 트랜잭션이다.
                 if self._mode == 'live' and os.getenv('INGESTION_SAVE_DB', '').lower() == 'true':
                     try:
-                        from app.common.db.programs import ProgramStore
+                        from app.common.program_db.programs import ProgramStore
                         store = ProgramStore()
                         records = []
                         items = result['results']

@@ -11,8 +11,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 import redis
-from app.common.db.connection import connect_db
-from app.common.db.schema import initialize
+from app.common.db_connection import connect_db
+from app.common.db_cli import initialize
 from app.rag.chat_rules import extract
 
 

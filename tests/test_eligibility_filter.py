@@ -2,11 +2,11 @@
 import os
 import unittest
 from uuid import uuid4
-from app.common.db.connection import connect_db
-from app.common.db.programs import ProgramStore
-from app.common.db.schema import initialize
-from app.common.vectors.store import VectorStore
-from app.common.vectors.embedding import MODEL_ID
+from app.common.db_connection import connect_db
+from app.common.program_db.programs import ProgramStore
+from app.common.db_cli import initialize
+from app.common.vector_db.store import VectorStore
+from app.common.embedding.embedding import MODEL_ID
 
 
 @unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1', '별도 DB가 필요합니다')

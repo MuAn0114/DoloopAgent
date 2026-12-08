@@ -27,7 +27,9 @@ n8n → 공고 수집 서비스 → 지원사업 DB + Outbox → Redis → 문�
 | `worker/` | 4. 문서 처리 Worker | 임베딩 생성 → 벡터 DB 저장 |
 | `web/` | 5. FastAPI | 화면(`static/`)·회원·요청 전달 |
 | `rag/` | 6. LangGraph RAG | 검색·추천 그래프, 외부 LLM 설명 |
-| `common/` | 여러 Pod 공용 | `db/`(지원사업 DB), `vectors/`(벡터 DB), 작업 큐, 프로필 옵션 |
+| `common/` | 여러 Pod 공용 | `program_db/`(지원사업 DB), `vector_db/`(벡터 DB), `embedding/`(임베딩 모델), `db_connection.py`·`db_cli.py`(두 DB 접속·관리), 작업 큐, 프로필 옵션 |
+
+두 DB를 각각 RDS로 옮기는 방법은 [rds/README.md](rds/README.md)를 참고하세요.
 
 ## 실행
 
@@ -52,8 +54,8 @@ docker compose --profile automation ps
 
 ```bash
 docker compose --profile automation up -d --build program-db vector-db redis ingestion outbox-relay document-worker langgraph api   # 이미지 재빌드 (n8n은 시작하지 않음)
-docker compose --profile automation exec ingestion python -m app.common.db.cli init            # programs 조건 컬럼(v6), 프로필 컬럼·1회 프로필 이전(v7)
-docker compose --profile automation exec ingestion python -m app.common.db.cli backfill --all  # content_hash·조건 컬럼 재계산
+docker compose --profile automation exec ingestion python -m app.common.db_cli init            # programs 조건 컬럼(v6), 프로필 컬럼·1회 프로필 이전(v7)
+docker compose --profile automation exec ingestion python -m app.common.db_cli backfill --all  # content_hash·조건 컬럼 재계산
 curl -X POST http://127.0.0.1:3000/ingestion/direct      # 수집 1회 실행(api가 ingestion으로 전달): 사용자구분(user_type)을 저장합니다
 docker compose --profile automation exec document-worker python -m app.common.jobs_cli enqueue-existing --limit 1000   # 0건이 등록될 때까지 반복
 docker compose --profile automation exec document-worker python -m app.common.jobs_cli status   # 현재 모델(e5) 처리 현황 확인
@@ -66,7 +68,7 @@ docker compose --profile automation exec document-worker python -m app.common.jo
 Kubernetes에서는 `db-init` Job이 `init`을 실행합니다. 나머지는 해당 Pod에서 `kubectl exec`로 실행합니다.
 
 ```bash
-kubectl exec deploy/ingestion -- python -m app.common.db.cli backfill --all
+kubectl exec deploy/ingestion -- python -m app.common.db_cli backfill --all
 kubectl port-forward svc/api 3000:3000   # 다른 터미널에서: curl -X POST http://127.0.0.1:3000/ingestion/direct
 kubectl exec deploy/document-worker -- python -m app.common.jobs_cli enqueue-existing --limit 1000
 kubectl exec deploy/document-worker -- python -m app.common.jobs_cli status
@@ -75,7 +77,7 @@ kubectl exec deploy/document-worker -- python -m app.common.jobs_cli status
 **모델 품질 비교**: `docs/eval_cases.example.json`을 복사해 실제 서비스ID로 채운 뒤 실행합니다.
 
 ```bash
-python -m app.common.vectors.evaluate --cases my_cases.json --models minilm,e5
+python -m app.common.embedding.evaluate --cases my_cases.json --models minilm,e5
 ```
 
 ## 테스트

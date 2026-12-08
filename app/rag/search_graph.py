@@ -1,7 +1,7 @@
 """실제 데이터 검색 그래프. 출처와 조건 원문을 보존하고 자격은 미확인으로 둔다."""
 from typing import TypedDict
 from langgraph.graph import START, END, StateGraph
-from app.common.vectors.embedding import MODEL_ID
+from app.common.embedding.embedding import MODEL_ID
 
 class SearchState(TypedDict, total=False):
     query: str

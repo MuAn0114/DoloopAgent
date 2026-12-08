@@ -1,6 +1,6 @@
 """단일 작업 처리. API 프로세스가 아니라 별도 Worker에서 실행한다."""
-from app.common.vectors.embedding import MODEL_ID, get_embedder
-from app.common.vectors.indexer import document_text
+from app.common.embedding.embedding import MODEL_ID, get_embedder
+from app.common.embedding.indexer import document_text
 
 
 def work_once(queue, programs, vectors, worker_id, embedder_factory=get_embedder):

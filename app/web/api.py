@@ -27,7 +27,7 @@ def create_app(transport=None, users=None, programs=None):
     @app.get('/database/programs')
     def database_programs():
         try:
-            from app.common.db.programs import ProgramStore
+            from app.common.program_db.programs import ProgramStore
             return {'source': 'program_db', 'results': ProgramStore().list(20)}
         except Exception:
             return JSONResponse(status_code=503, content={'message': '지원사업 DB 연결 또는 초기화 상태를 확인하세요.', 'results': []})

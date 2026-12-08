@@ -67,9 +67,9 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=422, detail='검색어를 입력하세요.')
         try:
             from app.rag.search_graph import make_database_graph
-            from app.common.db.programs import ProgramStore
-            from app.common.vectors.embedding import get_embedder
-            from app.common.vectors.store import VectorStore
+            from app.common.program_db.programs import ProgramStore
+            from app.common.embedding.embedding import get_embedder
+            from app.common.vector_db.store import VectorStore
             result = make_database_graph(ProgramStore(), VectorStore(), get_embedder()).invoke(
                 {'query': body.query.strip(), 'profile': body.profile.model_dump()})
             return {'source': 'vector_db_and_program_db', 'notice': '의미 검색 결과이며 신청 자격을 확정하지 않습니다.', **result}
@@ -91,9 +91,9 @@ def create_app() -> FastAPI:
         # 검색 결과가 없을 때는 설정을 읽거나 모델을 만들지 않는다.
         lazy_model = SimpleNamespace(explain=lambda facts: build_model().explain(facts))
         try:
-            from app.common.db.programs import ProgramStore
-            from app.common.vectors.embedding import get_embedder
-            from app.common.vectors.store import VectorStore
+            from app.common.program_db.programs import ProgramStore
+            from app.common.embedding.embedding import get_embedder
+            from app.common.vector_db.store import VectorStore
             graph = make_recommendation_graph(ProgramStore(), VectorStore(), get_embedder(), lazy_model)
             result = graph.invoke({'query': body.query.strip(), 'profile': body.profile.model_dump(),
                                    'include_explanations': explain})
@@ -114,9 +114,9 @@ def create_app() -> FastAPI:
             from app.rag.chat_graph import make_chat_graph
             from app.rag.llm import build_model
             from app.rag.recommend_graph import NOTICE
-            from app.common.db.programs import ProgramStore
-            from app.common.vectors.embedding import get_embedder
-            from app.common.vectors.store import VectorStore
+            from app.common.program_db.programs import ProgramStore
+            from app.common.embedding.embedding import get_embedder
+            from app.common.vector_db.store import VectorStore
             enabled = os.getenv('MODEL_PROVIDER', 'disabled').strip().lower() != 'disabled'
             lazy_model = SimpleNamespace(complete=lambda *a, **k: build_model().complete(*a, **k)) if enabled else None
             graph = make_chat_graph(ProgramStore(), VectorStore(), get_embedder(), lazy_model)

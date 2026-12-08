@@ -2,7 +2,7 @@
 import os
 import sys
 from app.common.redis_queue import connect_redis
-from app.common.db.connection import connect_db
+from app.common.db_connection import connect_db
 
 
 def main():

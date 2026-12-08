@@ -1,8 +1,8 @@
 import os
 import unittest
 
-from app.common.vectors.embedding import CHUNK_OVERLAP, CHUNK_TOKENS, MAX_TOKENS, Embedder, split_tokens
-from app.common.vectors.indexer import document_text
+from app.common.embedding.embedding import CHUNK_OVERLAP, CHUNK_TOKENS, MAX_TOKENS, Embedder, split_tokens
+from app.common.embedding.indexer import document_text
 
 
 def offsets_for(n):

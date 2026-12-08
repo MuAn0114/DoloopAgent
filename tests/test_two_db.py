@@ -1,7 +1,7 @@
 """네트워크와 실제 DB가 필요 없는 두 저장소 연결 단위 테스트."""
 import unittest
-from app.common.db.csv_import import make_records
-from app.common.db.programs import prepare, build_filter
+from app.common.program_db.csv_import import make_records
+from app.common.program_db.programs import prepare, build_filter
 from app.rag.search_graph import make_database_graph
 
 class FakePrograms:

@@ -1,6 +1,6 @@
 """PostgreSQL 큐: 사업 저장과 작업 등록을 같은 DB 트랜잭션에서 수행한다."""
-from app.common.db.connection import connect_db
-from app.common.vectors.embedding import MODEL_ID
+from app.common.db_connection import connect_db
+from app.common.embedding.embedding import MODEL_ID
 
 # 지금 임대할 수 있는 작업. 테이블 별칭 j가 필요하다.
 CLAIMABLE = '''j.attempts < j.max_attempts AND

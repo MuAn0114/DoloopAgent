@@ -4,7 +4,7 @@ import re
 from datetime import date
 import json
 from psycopg.types.json import Jsonb
-from app.common.db.connection import connect_db
+from app.common.db_connection import connect_db
 from app.common.conditions import CONDITION_COLUMNS, derive_conditions
 
 FIELDS = ('source_id','title','organization','target_description','benefit_description','application_period','source_url','source_updated_at','collected_at','origin','conditions_raw','source_fields')
@@ -68,7 +68,7 @@ class ProgramStore:
         if enqueue:
             stats['queue'] = {'registered': 0, 'already_registered': 0}
             from app.common.jobs import enqueue_job
-            from app.common.vectors.embedding import MODEL_ID
+            from app.common.embedding.embedding import MODEL_ID
         with connect_db('PROGRAM') as conn:
             for record in records:
                 # 부분 수집의 누락 필드는 행 잠금을 획득한 뒤 최신 DB 값과 합친다.

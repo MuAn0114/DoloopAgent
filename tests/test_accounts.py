@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.web.accounts import COOKIE, hash_password, verify_password
 from app.web.api import create_app
-from app.common.db.programs import deadline
+from app.common.program_db.programs import deadline
 
 
 class FakeUsers:

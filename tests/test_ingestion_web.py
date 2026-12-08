@@ -71,7 +71,7 @@ class IngestionWebTest(unittest.TestCase):
     def test_n8n_path_reports_database_save_failure_without_leaking_error(self):
         # 테스트용 주입 데이터만 사용하며 실제 API나 DB를 호출하지 않는다.
         with patch.dict('os.environ', {'INGESTION_SAVE_DB': 'true'}), \
-             patch('app.common.db.programs.ProgramStore') as store:
+             patch('app.common.program_db.programs.ProgramStore') as store:
             store.return_value.upsert_many.side_effect = RuntimeError('TEST_FAKE_SECRET')
             client = TestClient(create_ingestion_app(FakePageClient(), 'live'))
             response = client.post('/ingestion/n8n')

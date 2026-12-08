@@ -23,8 +23,8 @@ class FakePageClient:
 def DbQueue(lease_seconds=300):
     """Redis 없는 DB 테스트용 큐: 가장 오래된 대기 작업을 claim_id로 임대한다."""
     from app.common.jobs import CLAIMABLE, JobQueue
-    from app.common.db.connection import connect_db
-    from app.common.vectors.embedding import MODEL_ID
+    from app.common.db_connection import connect_db
+    from app.common.embedding.embedding import MODEL_ID
     class Queue(JobQueue):
         def claim(self, worker_id):
             with connect_db('PROGRAM') as conn:

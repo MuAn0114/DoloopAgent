@@ -13,5 +13,5 @@ spec:
       containers:
         - name: init
           image: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/doloop-collector:latest
-          command: [python, -m, app.common.db.cli, init]
+          command: [python, -m, app.common.db_cli, init]
           envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]

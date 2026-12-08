@@ -37,9 +37,9 @@ def call(graph, body, env='disabled'):
 
     with patch.dict(os.environ, {'MODEL_PROVIDER': env}), \
             patch('app.rag.chat_graph.make_chat_graph', make), \
-            patch('app.common.db.programs.ProgramStore'), \
-            patch('app.common.vectors.store.VectorStore'), \
-            patch('app.common.vectors.embedding.get_embedder'):
+            patch('app.common.program_db.programs.ProgramStore'), \
+            patch('app.common.vector_db.store.VectorStore'), \
+            patch('app.common.embedding.embedding.get_embedder'):
         response = TestClient(create_app()).post('/chat', json=body)
     return response, seen
 

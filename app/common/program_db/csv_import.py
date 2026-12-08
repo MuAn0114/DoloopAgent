@@ -2,7 +2,7 @@
 import csv
 from collections import Counter
 from app.collector.normalize import SOURCE_COLUMNS
-from app.common.db.programs import ProgramStore
+from app.common.program_db.programs import ProgramStore
 
 def read_csv(path):
     csv.field_size_limit(10_000_000)

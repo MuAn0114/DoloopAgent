@@ -55,9 +55,9 @@ class WorkerApiTest(unittest.TestCase):
         try:
             env={'MODEL_PROVIDER':'external','OPENAI_API_URL':f'http://127.0.0.1:{server.server_port}/v1/responses',
                  'OPENAI_API_KEY':'test-key','OPENAI_MODEL':'synthetic-test'}
-            with patch('app.common.db.programs.ProgramStore', return_value=programs), \
-                 patch('app.common.vectors.store.VectorStore', return_value=vectors), \
-                 patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+            with patch('app.common.program_db.programs.ProgramStore', return_value=programs), \
+                 patch('app.common.vector_db.store.VectorStore', return_value=vectors), \
+                 patch('app.common.embedding.embedding.get_embedder', return_value=embedder), \
                  patch.dict('os.environ', env):
                 client=TestClient(rag_app())
                 body={'query':'주거','profile':{'age':25,'income':'0~50%'}}
@@ -90,9 +90,9 @@ class WorkerApiTest(unittest.TestCase):
 
     def test_empty_results_do_not_call_model(self):
         from tests.test_two_db import FakePrograms, FakeVectors, FakeEmbedder
-        with patch('app.common.db.programs.ProgramStore', return_value=FakePrograms([])), \
-             patch('app.common.vectors.store.VectorStore', return_value=FakeVectors()), \
-             patch('app.common.vectors.embedding.get_embedder', return_value=FakeEmbedder()), \
+        with patch('app.common.program_db.programs.ProgramStore', return_value=FakePrograms([])), \
+             patch('app.common.vector_db.store.VectorStore', return_value=FakeVectors()), \
+             patch('app.common.embedding.embedding.get_embedder', return_value=FakeEmbedder()), \
              patch('app.rag.llm.build_model') as build:
             response=TestClient(rag_app()).post('/database/recommend',json={'query':'없음'})
             self.assertEqual(response.status_code,200)
