@@ -98,20 +98,27 @@
 
     <!-- 검색 -->
     <section data-view="search" hidden aria-labelledby="search-title">
-      <div class="wrap page chat-page">
-        <div class="page-head"><p class="card-kicker">CHAT</p><h1 id="search-title" tabindex="-1">지원사업 찾기</h1><p class="muted">상황을 말하듯 적어 주세요. 대화에서 모은 조건으로 사업을 찾고, 말을 더할수록 다시 골라 드려요.</p></div>
-        <div class="panel chat-panel">
-          <div class="chat-conditions">
-            <span class="chat-conditions-label">내 조건</span>
-            <div id="chat-chips" class="chat-chips" aria-label="대화에서 모은 조건"></div>
+      <div class="wrap chat-page">
+        <div class="chat-window">
+          <header class="chat-top">
+            <div class="chat-title">
+              <h1 id="search-title" tabindex="-1">지원사업 찾기</h1>
+              <p class="muted small">상황을 말하듯 적으면 조건을 모아 맞는 사업을 골라 드려요.</p>
+            </div>
+            <div class="chat-conditions">
+              <span class="chat-conditions-label" id="chat-conditions-label">내 조건</span>
+              <div id="chat-chips" class="chat-chips" role="group" aria-labelledby="chat-conditions-label"></div>
+            </div>
+          </header>
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="대화 내용" tabindex="0"></div>
+          <div class="chat-composer">
+            <form id="chat-form" class="chat-form">
+              <label class="sr-only" for="chat-input">메시지</label>
+              <textarea id="chat-input" name="message" rows="1" maxlength="500" placeholder="상황이나 궁금한 지원을 적어 주세요" autocomplete="off"></textarea>
+              <button class="chat-send" type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </form>
+            <p id="chat-notice" class="chat-notice">대화 내용은 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요.</p>
           </div>
-          <div id="chat-log" class="chat-log" aria-live="polite" aria-label="대화 내용"></div>
-          <form id="chat-form" class="chat-form">
-            <label class="sr-only" for="chat-input">메시지</label>
-            <textarea id="chat-input" name="message" rows="2" maxlength="500" placeholder="예: 27살이고 구직 중이에요. 월세 지원이 궁금해요." autocomplete="off"></textarea>
-            <button class="button primary" type="submit">보내기</button>
-          </form>
-          <p id="chat-notice" class="muted small chat-notice">대화 내용은 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요.</p>
         </div>
       </div>
     </section>
