@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from app.rag.api import create_app as create_ingestion_app
-from app.common.db.csv_import import make_records
-from app.common.db.programs import prepare
-from app.common.vectors.indexer import document_text
+from app.common.program_db.csv_import import make_records
+from app.common.program_db.programs import prepare
+from app.common.embedding.indexer import document_text
 from app.rag.recommend_graph import make_recommendation_graph
 from app.rag.recommend_graph import build_search_query
 from tests.test_two_db import FakeEmbedder, FakePrograms, FakeVectors
@@ -114,9 +114,9 @@ class RealRecommendationTest(unittest.TestCase):
     def test_fastapi_calls_real_graph_without_echoing_profile(self):
         row = example()
         programs, vectors, embedder = components(row)
-        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
-             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
-             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+        with patch('app.common.program_db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vector_db.store.VectorStore', return_value=vectors), \
+             patch('app.common.embedding.embedding.get_embedder', return_value=embedder), \
              patch('app.rag.llm.build_model') as model:
             model.return_value.explain.return_value = '공식 공고를 확인하세요.'
             client = TestClient(create_ingestion_app())
@@ -128,9 +128,9 @@ class RealRecommendationTest(unittest.TestCase):
 
     def test_profile_rejects_old_fields(self):
         programs, vectors, embedder = components(example())
-        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
-             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
-             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+        with patch('app.common.program_db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vector_db.store.VectorStore', return_value=vectors), \
+             patch('app.common.embedding.embedding.get_embedder', return_value=embedder), \
              patch.dict('os.environ', {'MODEL_PROVIDER': 'disabled'}):
             client = TestClient(create_ingestion_app())
             for old in ({'employment': '구직자'}, {'income_band': '잘 모름'}):
@@ -149,8 +149,8 @@ class RealRecommendationTest(unittest.TestCase):
                 seen.update(state)
                 return {'results': []}
         with patch('app.rag.search_graph.make_database_graph', return_value=Graph()), \
-             patch('app.common.db.programs.ProgramStore'), patch('app.common.vectors.store.VectorStore'), \
-             patch('app.common.vectors.embedding.get_embedder'):
+             patch('app.common.program_db.programs.ProgramStore'), patch('app.common.vector_db.store.VectorStore'), \
+             patch('app.common.embedding.embedding.get_embedder'):
             response = TestClient(create_ingestion_app()).post('/database/search', json={'query': '주거', 'profile': {'age': 25}})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(seen['profile']['age'], 25)
@@ -166,9 +166,9 @@ class RealRecommendationTest(unittest.TestCase):
 
     def test_disabled_model_still_returns_search_results(self):
         programs, vectors, embedder = components(example())
-        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
-             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
-             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+        with patch('app.common.program_db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vector_db.store.VectorStore', return_value=vectors), \
+             patch('app.common.embedding.embedding.get_embedder', return_value=embedder), \
              patch('app.rag.llm.build_model') as build, \
              patch.dict('os.environ', {'MODEL_PROVIDER': 'disabled'}):
             response = TestClient(create_ingestion_app()).post('/database/recommend', json={'query': '주거'})
@@ -180,9 +180,9 @@ class RealRecommendationTest(unittest.TestCase):
 
     def test_model_configuration_failure_is_sanitized(self):
         programs, vectors, embedder = components(example())
-        with patch('app.common.db.programs.ProgramStore', return_value=programs), \
-             patch('app.common.vectors.store.VectorStore', return_value=vectors), \
-             patch('app.common.vectors.embedding.get_embedder', return_value=embedder), \
+        with patch('app.common.program_db.programs.ProgramStore', return_value=programs), \
+             patch('app.common.vector_db.store.VectorStore', return_value=vectors), \
+             patch('app.common.embedding.embedding.get_embedder', return_value=embedder), \
              patch.dict('os.environ', {'MODEL_PROVIDER': 'external', 'OPENAI_API_KEY': ''}):
             response = TestClient(create_ingestion_app()).post('/database/recommend',
                        json={'query': '주거', 'include_explanations': True})

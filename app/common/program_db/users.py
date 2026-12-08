@@ -1,7 +1,7 @@
 """회원·세션·검색 기본값 저장. 사업 DB에 함께 둔다."""
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from app.common.db.connection import connect_db
+from app.common.db_connection import connect_db
 
 PROFILE_FIELDS = ('age', 'gender', 'job', 'household', 'income', 'special', 'life', 'region', 'interests')
 

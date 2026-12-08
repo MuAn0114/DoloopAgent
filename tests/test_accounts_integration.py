@@ -8,18 +8,18 @@ from datetime import date
 @unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1', '별도 테스트 DB가 필요합니다')
 class AccountsDbTest(unittest.TestCase):
     def setUp(self):
-        from app.common.db.schema import initialize
+        from app.common.db_cli import initialize
         initialize()
         self.tag = uuid.uuid4().hex[:8]
 
     def tearDown(self):
-        from app.common.db.connection import connect_db
+        from app.common.db_connection import connect_db
         with connect_db('PROGRAM') as conn:
             conn.execute('DELETE FROM users WHERE email LIKE %s', (f'%{self.tag}%',))
             conn.execute('DELETE FROM programs WHERE source_id LIKE %s', (f'IT-{self.tag}-%',))
 
     def test_user_session_profile_roundtrip(self):
-        from app.common.db.users import UserStore
+        from app.common.program_db.users import UserStore
         store, email = UserStore(), f'it-{self.tag}@example.com'
         uid = store.create(email, 'hash')
         self.assertIsNotNone(uid)
@@ -37,9 +37,9 @@ class AccountsDbTest(unittest.TestCase):
         self.assertIsNone(store.user_for_session(f'tok-{self.tag}'))
 
     def test_profile_migration_runs_once(self):
-        from app.common.db.connection import connect_db
-        from app.common.db.schema import initialize
-        from app.common.db.users import UserStore
+        from app.common.db_connection import connect_db
+        from app.common.db_cli import initialize
+        from app.common.program_db.users import UserStore
         store = UserStore(); uid = store.create(f'mig-{self.tag}@example.com', 'hash')
         try:
             with connect_db('PROGRAM') as conn:
@@ -58,13 +58,13 @@ class AccountsDbTest(unittest.TestCase):
             initialize()
 
     def test_expired_session_is_rejected(self):
-        from app.common.db.users import UserStore
+        from app.common.program_db.users import UserStore
         store = UserStore(); uid = store.create(f'exp-{self.tag}@example.com', 'hash')
         store.create_session(uid, f'old-{self.tag}', -1)
         self.assertIsNone(store.user_for_session(f'old-{self.tag}'))
 
     def test_by_field_and_closing_soon(self):
-        from app.common.db.programs import ProgramStore
+        from app.common.program_db.programs import ProgramStore
         store = ProgramStore()
         def rec(n, period, field):
             return {'source_id': f'IT-{self.tag}-{n}', 'title': f'테스트 {n}', 'origin': 'test', 'application_period': period,

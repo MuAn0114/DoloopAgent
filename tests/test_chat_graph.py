@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from app.common.db.csv_import import make_records
-from app.common.db.programs import prepare
+from app.common.program_db.csv_import import make_records
+from app.common.program_db.programs import prepare
 from app.rag.chat_graph import ChatConditions, make_chat_graph, merge, sanitize
 from app.rag.chat_rules import rules_reply
 from app.rag.errors import ModelUnavailableError

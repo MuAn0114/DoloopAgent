@@ -52,12 +52,12 @@ class Credentials(BaseModel):
 def register_accounts(app: FastAPI, users=None, programs=None):
     def user_store():
         if users is not None: return users
-        from app.common.db.users import UserStore
+        from app.common.program_db.users import UserStore
         return UserStore()
 
     def program_store():
         if programs is not None: return programs
-        from app.common.db.programs import ProgramStore
+        from app.common.program_db.programs import ProgramStore
         return ProgramStore()
 
     def start_session(response: Response, user_id):

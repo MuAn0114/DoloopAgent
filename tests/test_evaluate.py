@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from app.common.vectors.evaluate import MiniLMEmbedder, E5Embedder, rank_programs, score
+from app.common.embedding.evaluate import MiniLMEmbedder, E5Embedder, rank_programs, score
 
 
 class FakeEmbedder:

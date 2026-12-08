@@ -8,8 +8,8 @@ import json
 import os
 import sys
 
-from app.common.vectors import embedding
-from app.common.vectors.indexer import document_text
+from app.common.embedding import embedding
+from app.common.embedding.indexer import document_text
 
 MINILM_ID = 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'
 MINILM_CHUNK_TOKENS = 100
@@ -103,7 +103,7 @@ EMBEDDERS = {'minilm': MiniLMEmbedder, 'e5': E5Embedder}
 
 def load_programs(limit=None):
     """사업 DB에서 읽기만 한다."""
-    from app.common.db.connection import connect_db
+    from app.common.db_connection import connect_db
     sql, params = 'SELECT * FROM programs ORDER BY source_id', ()
     if limit:
         sql, params = sql + ' LIMIT %s', (limit,)

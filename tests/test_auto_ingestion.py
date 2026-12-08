@@ -11,8 +11,8 @@ from tests.support import FakePageClient
 class AutoIngestionTest(unittest.TestCase):
     def run_collection(self, program_store):
         with patch.dict('os.environ', {'INGESTION_SAVE_DB':'true'}), \
-             patch('app.common.db.programs.ProgramStore', return_value=program_store), \
-             patch('app.common.vectors.embedding.get_embedder', side_effect=AssertionError('수집 API가 임베딩하면 안 됨')):
+             patch('app.common.program_db.programs.ProgramStore', return_value=program_store), \
+             patch('app.common.embedding.embedding.get_embedder', side_effect=AssertionError('수집 API가 임베딩하면 안 됨')):
             return TestClient(create_ingestion_app(FakePageClient(), 'live')).post('/ingestion/n8n').json()
 
     def test_collection_saves_and_registers_jobs_without_direct_embedding(self):

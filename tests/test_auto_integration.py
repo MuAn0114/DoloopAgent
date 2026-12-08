@@ -6,11 +6,11 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from app.collector.api import create_app as create_ingestion_app
 from app.rag.api import create_app as rag_app
-from app.common.db.connection import connect_db
-from app.common.db.schema import initialize
+from app.common.db_connection import connect_db
+from app.common.db_cli import initialize
 from app.worker.worker import work_once
-from app.common.db.programs import ProgramStore
-from app.common.vectors.store import VectorStore
+from app.common.program_db.programs import ProgramStore
+from app.common.vector_db.store import VectorStore
 from tests.support import DbQueue, FakePageClient
 
 @unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1' and os.getenv('RUN_REAL_EMBEDDING') == '1', '실제 테스트 DB 및 모델 필요')

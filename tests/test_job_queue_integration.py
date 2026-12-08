@@ -6,11 +6,11 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from app.worker.worker import work_once
-from app.common.db.connection import connect_db
-from app.common.db.programs import ProgramStore
-from app.common.db.schema import initialize
-from app.common.vectors.embedding import MODEL_ID
-from app.common.vectors.store import VectorStore
+from app.common.db_connection import connect_db
+from app.common.program_db.programs import ProgramStore
+from app.common.db_cli import initialize
+from app.common.embedding.embedding import MODEL_ID
+from app.common.vector_db.store import VectorStore
 from tests.support import DbQueue
 
 

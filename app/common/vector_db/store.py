@@ -1,7 +1,7 @@
 """문서 검색 DB 전용. 사업 ID는 외래 키가 아닌 애플리케이션 연결 키다."""
 import math
-from app.common.db.connection import connect_db
-from app.common.vectors.embedding import DIMENSIONS
+from app.common.db_connection import connect_db
+from app.common.embedding.embedding import DIMENSIONS
 
 
 def vector_literal(vector):
