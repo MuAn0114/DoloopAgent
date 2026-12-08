@@ -22,7 +22,7 @@ spec:
       securityContext: {fsGroup: 1000}
       containers:
         - name: n8n
-          image: n8nio/n8n:1
+          image: doloop-n8n
           ports: [{containerPort: 5678}]
           env:
             - {name: GENERIC_TIMEZONE, value: Asia/Seoul}

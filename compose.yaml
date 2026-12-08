@@ -152,7 +152,9 @@ services:
       retries: 20
   n8n:
     profiles: ["automation"]
-    image: n8nio/n8n:1
+    # Pod별 이미지 (Dockerfile의 n8n 단계: 공식 이미지 버전 고정 + 워크플로 JSON)
+    image: doloop-n8n:local
+    build: {context: ., target: n8n}
     restart: unless-stopped
     ports: ["127.0.0.1:5678:5678"]
     environment:

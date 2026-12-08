@@ -2,7 +2,7 @@
 
 | # | Pod | 이미지 (Dockerfile 단계) | 비고 |
 |---|---|---|---|
-| 1 | n8n | `n8nio/n8n:1` | 매일 09:00 수집 호출. 공개하지 않음 |
+| 1 | n8n | `doloop-n8n` (공식 n8n 버전 고정 + 워크플로) | 매일 09:00 수집 호출. 공개하지 않음 |
 | 2 | 공고 수집 (`ingestion`) | `doloop-collector` | 1개 유지 |
 | 3 | 작업 큐 (`job-queue`) | `redis:7-alpine` + `doloop-relay` | 전달기는 사이드카 |
 | 4 | 문서 처리 Worker | `doloop-worker` | 큐가 밀리면 늘림 |
@@ -16,7 +16,7 @@
 ECR=123456789012.dkr.ecr.ap-northeast-2.amazonaws.com
 TAG=$(git rev-parse --short HEAD)
 aws ecr get-login-password | docker login --username AWS --password-stdin $ECR
-for t in collector relay worker fastapi langgraph; do
+for t in n8n collector relay worker fastapi langgraph; do
   aws ecr describe-repositories --repository-names doloop-$t >/dev/null 2>&1 || aws ecr create-repository --repository-name doloop-$t
   docker build --target $t -t $ECR/doloop-$t:$TAG . && docker push $ECR/doloop-$t:$TAG
 done
@@ -46,5 +46,7 @@ kubectl apply -k k8s/
 ## 4. 운영 접속 (외부 비공개)
 ```bash
 kubectl port-forward svc/api 3000:3000   # http://localhost:3000/#/admin
-kubectl port-forward svc/n8n 5678:5678   # 처음 한 번 n8n/workflows/gov24_collection_preview.json 가져오기
+kubectl port-forward svc/n8n 5678:5678   # http://localhost:5678
+# 처음 한 번 이미지 안의 워크플로를 가져온다(비활성 상태로 들어감, 수동 실행 확인 후 활성화)
+kubectl exec deploy/n8n -- n8n import:workflow --input=/opt/doloop/workflows/gov24_collection_preview.json
 ```
