@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.web.accounts import COOKIE, hash_password, verify_password
 from app.web.api import create_app
-from app.common.db.programs import deadline
+from app.common.program_db.programs import deadline
 
 
 class FakeUsers:
@@ -102,13 +102,21 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(self.client.get('/me/profile').status_code, 401)
         self.assertEqual(self.client.put('/me/profile', json={'region': '서울'}).status_code, 401)
         self.signup()
-        profile = {'age': 27, 'region': '서울', 'employment': '구직자', 'income_band': '잘 모름', 'interests': ['고용·창업']}
+        profile = {'age': 27, 'gender': '여', 'job': '구직자', 'income': '0~50%', 'region': '서울', 'interests': ['고용·창업']}
         self.assertEqual(self.client.put('/me/profile', json=profile).status_code, 200)
-        self.assertEqual(self.client.get('/me/profile').json()['profile'], profile)
+        saved = self.client.get('/me/profile').json()['profile']
+        full = {'age': None, 'gender': None, 'job': None, 'household': None, 'income': None, 'special': None,
+                'life': None, 'region': None, 'interests': []}
+        self.assertEqual(saved, {**full, **profile})
+        for extra in ({'special': '해당없음'}, {'life': '해당없음'}, {'job': '해당없음'}):
+            self.assertEqual(self.client.put('/me/profile', json={**profile, **extra}).status_code, 200, extra)
+        self.assertEqual(self.client.put('/me/profile', json=profile).status_code, 200)
+        self.assertEqual(self.client.put('/me/profile', json={**profile, 'job': '우주인'}).status_code, 422)
+        self.assertEqual(self.client.put('/me/profile', json={'employment': '구직자'}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'region': '화성'}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'interests': ['임의']}).status_code, 422)
         self.assertEqual(self.client.put('/me/profile', json={**profile, 'age': 200}).status_code, 422)
-        self.assertEqual(self.client.get('/me/profile').json()['profile'], profile)
+        self.assertEqual(self.client.get('/me/profile').json()['profile'], saved)
 
     def test_home_program_endpoints(self):
         self.assertEqual(self.client.get('/programs/by-field', params={'field': '주거·자립'}).json()['results'][0]['field'], '주거·자립')

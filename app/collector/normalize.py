@@ -8,7 +8,8 @@ from app.collector.models import CollectedProgram
 # 내부 필드 ← 정부24 열 이름. API 수집과 CSV 가져오기가 같은 표를 써야 내용 해시가 일치한다.
 SOURCE_COLUMNS = {'purpose_summary': '서비스목적요약', 'selection_criteria': '선정기준',
                   'application_method': '신청방법', 'service_field': '서비스분야',
-                  'reception_agency': '접수기관', 'source_registered_at': '등록일시'}
+                  'reception_agency': '접수기관', 'source_registered_at': '등록일시',
+                  'user_type': '사용자구분'}
 
 
 def _text(record: dict[str, Any], field: str) -> str | None:

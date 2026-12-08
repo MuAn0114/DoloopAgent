@@ -27,6 +27,7 @@ done
 - 지원사업 DB, 벡터 DB를 RDS PostgreSQL로 만들고 EKS 노드에서 5432로 접근 가능하게 보안 그룹을 연다.
 - 벡터 DB는 초기화 때 `CREATE EXTENSION vector`를 실행하므로 RDS 마스터 계정(또는 `rds_superuser` 권한)으로 연결한다.
 - `k8s/config.yaml`의 `CHANGE-ME` 값(RDS 엔드포인트)과 `pods.yaml`의 ACM 인증서 ARN을 채운다.
+- RDS 생성·SSL·DB별 초기화 절차는 [rds/README.md](../rds/README.md)에 있다.
 
 Secret은 파일로 저장하지 않고 직접 만든다. 각 Pod는 필요한 것만 받는다.
 ```bash

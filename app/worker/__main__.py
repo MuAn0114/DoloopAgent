@@ -6,8 +6,8 @@ from uuid import uuid4
 from app.worker.worker import work_once
 from app.common.redis_queue import RedisJobQueue, connect_redis
 from app.common.jobs import JobQueue
-from app.common.db.programs import ProgramStore
-from app.common.vectors.store import VectorStore
+from app.common.program_db.programs import ProgramStore
+from app.common.vector_db.store import VectorStore
 
 
 def main():

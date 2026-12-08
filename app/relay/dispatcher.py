@@ -4,8 +4,8 @@ import time
 from uuid import uuid4
 from app.common.redis_queue import connect_redis, queue_key
 from app.common.jobs import CLAIMABLE, EXPIRE_EXHAUSTED
-from app.common.db.connection import connect_db
-from app.common.vectors.embedding import MODEL_ID
+from app.common.db_connection import connect_db
+from app.common.embedding.embedding import MODEL_ID
 
 
 def publish_once(client, redelivery_seconds=30):

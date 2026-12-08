@@ -98,21 +98,26 @@
 
     <!-- 검색 -->
     <section data-view="search" hidden aria-labelledby="search-title">
-      <div class="wrap page">
-        <div class="page-head"><p class="card-kicker">SEARCH</p><h1 id="search-title" tabindex="-1">지원사업 찾기</h1><p class="muted">검색어와 조건으로 관련 사업을 찾고, AI가 확인할 점을 정리해 드려요.</p></div>
-        <div class="search-layout">
-          <form id="recommend-form" class="panel form-panel">
-            <label class="field"><span>어떤 지원을 찾고 있나요? <b class="req">필수</b></span><input id="recommend-query" name="query" type="search" maxlength="300" required placeholder="예: 청년을 위한 취업 지원"></label>
-            <p class="notice" id="profile-applied" hidden>저장된 내 조건을 불러왔어요. 여기서 바꾼 값은 이번 검색에만 쓰여요.</p>
-            <div data-profile-fields></div>
-            <p class="muted small">지역·상태·관심 분야는 검색 힌트로만 쓰여요. 신청 자격은 판정하지 않아요.</p>
-            <button class="button primary block" type="submit">지원사업 추천받기</button>
-            <p class="muted small">검색된 공고 일부는 설명 생성을 위해 외부 AI에 전달돼요. 입력한 조건은 함께 보내지 않아요.</p>
-          </form>
-          <div class="search-output">
-            <div class="output-head"><h2 id="results-title">검색 결과</h2></div>
-            <p id="recommend-message" class="result-message" aria-live="polite">검색어를 입력하거나 분야를 골라 보세요.</p>
-            <div id="recommend-results" class="program-results"></div>
+      <div class="wrap chat-page">
+        <div class="chat-window">
+          <header class="chat-top">
+            <div class="chat-title">
+              <h1 id="search-title" tabindex="-1">지원사업 찾기</h1>
+              <p class="muted small">상황을 말하듯 적으면 조건을 모아 맞는 사업을 골라 드려요.</p>
+            </div>
+            <div class="chat-conditions">
+              <span class="chat-conditions-label" id="chat-conditions-label">내 조건</span>
+              <div id="chat-chips" class="chat-chips" role="group" aria-labelledby="chat-conditions-label"></div>
+            </div>
+          </header>
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="대화 내용" tabindex="0"></div>
+          <div class="chat-composer">
+            <form id="chat-form" class="chat-form">
+              <label class="sr-only" for="chat-input">메시지</label>
+              <textarea id="chat-input" name="message" rows="1" maxlength="500" placeholder="상황이나 궁금한 지원을 적어 주세요" autocomplete="off"></textarea>
+              <button class="chat-send" type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </form>
+            <p id="chat-notice" class="chat-notice">대화 내용은 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요.</p>
           </div>
         </div>
       </div>
@@ -201,9 +206,13 @@
   <template id="profile-template">
     <div class="field-grid">
       <label class="field"><span>나이</span><input name="age" type="number" min="0" max="120" inputmode="numeric" placeholder="예: 27"></label>
+      <label class="field"><span>성별</span><select name="gender"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>직업</span><select name="job"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>가구 형태</span><select name="household"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>소득 구간</span><select name="income"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>특수 대상</span><select name="special"><option value="">선택 안 함</option></select></label>
+      <label class="field"><span>생애 단계</span><select name="life"><option value="">선택 안 함</option></select></label>
       <label class="field"><span>거주 지역</span><select name="region"><option value="">선택 안 함</option></select></label>
-      <label class="field span-2"><span>현재 상태</span><select name="employment"><option value="">선택 안 함</option></select></label>
-      <label class="field span-2"><span>소득 구간</span><select name="income_band"><option value="">선택 안 함</option></select></label>
     </div>
     <fieldset class="chip-field"><legend>관심 분야 <small>여러 개 선택할 수 있어요</small></legend><div class="chip-group" data-interests></div></fieldset>
   </template>

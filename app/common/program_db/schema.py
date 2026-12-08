@@ -1,7 +1,7 @@
-"""두 DB 스키마와 기존 사업 DB에 대한 비파괴적 확장."""
-from app.common.db.connection import connect_db
+"""지원사업 DB 스키마와 기존 사업 DB에 대한 비파괴적 확장."""
+from app.common.program_db.connection import connect
 
-PROGRAM_SCHEMA = '''
+SCHEMA = '''
 CREATE TABLE IF NOT EXISTS schema_version (version integer PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS programs (
   source_id text PRIMARY KEY, title text NOT NULL, organization text,
@@ -65,21 +65,34 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 );
 CREATE INDEX IF NOT EXISTS user_sessions_user_idx ON user_sessions(user_id);
 INSERT INTO schema_version VALUES (5) ON CONFLICT DO NOTHING;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS age_start integer;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS age_end integer;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS gender_target text;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS income_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS job_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS hh_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS special_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS life_targets text[];
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS business_only boolean NOT NULL DEFAULT false;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS personal_target boolean;
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS conditions_status text;
+INSERT INTO schema_version VALUES (6) ON CONFLICT DO NOTHING;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS job text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS household text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS income text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS special text;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS life text;
+-- 예전 값(employment·income_band)을 새 필드로 한 번만 옮긴다. 옛 컬럼은 남긴다.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_version WHERE version=7) THEN
+    UPDATE user_profiles SET job = CASE employment WHEN '재직자' THEN '직장인' WHEN '구직자' THEN '구직자'
+      WHEN '대학생·대학원생' THEN '대학생' END WHERE job IS NULL AND employment IS NOT NULL;
+    UPDATE user_profiles SET income = '0~50%' WHERE income_band = '기준 중위소득 50% 이하' AND income IS NULL;
+  END IF;
+END $$;
+INSERT INTO schema_version VALUES (7) ON CONFLICT DO NOTHING;
 '''
-VECTOR_SCHEMA = '''
-CREATE EXTENSION IF NOT EXISTS vector;
-CREATE TABLE IF NOT EXISTS schema_version (version integer PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS document_vectors (
-  source_id text NOT NULL, chunk_index integer NOT NULL, model_id text NOT NULL,
-  source_hash text NOT NULL, content text NOT NULL, embedding vector(384) NOT NULL,
-  embedded_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (source_id, model_id, chunk_index)
-);
-CREATE INDEX IF NOT EXISTS document_vectors_model_idx ON document_vectors(model_id);
-INSERT INTO schema_version VALUES (1) ON CONFLICT DO NOTHING;
-'''
-
 def initialize():
-    for kind, schema in [('PROGRAM', PROGRAM_SCHEMA), ('VECTOR', VECTOR_SCHEMA)]:
-        with connect_db(kind) as conn:
-            conn.execute(schema)
+    with connect() as conn:
+        conn.execute(SCHEMA)

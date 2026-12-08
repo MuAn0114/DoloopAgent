@@ -1,6 +1,6 @@
 """단일 작업 처리. API 프로세스가 아니라 별도 Worker에서 실행한다."""
-from app.common.vectors.embedding import MODEL_ID, get_embedder
-from app.common.vectors.indexer import document_text
+from app.common.embedding.embedding import MODEL_ID, get_embedder
+from app.common.embedding.indexer import document_text
 
 
 def work_once(queue, programs, vectors, worker_id, embedder_factory=get_embedder):
@@ -23,7 +23,7 @@ def work_once(queue, programs, vectors, worker_id, embedder_factory=get_embedder
         chunks = embedder.chunks(document_text(row))
         if not chunks:
             raise ValueError('임베딩할 문서 내용이 없습니다.')
-        embeddings = embedder.embed(chunks)
+        embeddings = embedder.embed_passages(chunks)
         # 마지막 검증과 DB 행 잠금은 queue.finish가 수행한다.
         def save_if_needed():
             if vectors.current_hash(job['source_id'], MODEL_ID) == job['source_hash']:

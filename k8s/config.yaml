@@ -8,10 +8,12 @@ data:
   PROGRAM_DB_PORT: "5432"
   PROGRAM_DB_NAME: welfare
   PROGRAM_DB_USER: welfare
+  PROGRAM_DB_SSLMODE: require   # RDS(PostgreSQL 15+)는 SSL 접속만 받는다
   VECTOR_DB_HOST: CHANGE-ME-vector.xxxxxxxx.ap-northeast-2.rds.amazonaws.com
   VECTOR_DB_PORT: "5432"
   VECTOR_DB_NAME: documents
   VECTOR_DB_USER: documents
+  VECTOR_DB_SSLMODE: require
   # 클러스터 내부 Service 이름. compose와 같아서 코드 기본값을 그대로 쓴다.
   COLLECTOR_URL: http://ingestion:3001
   LANGGRAPH_URL: http://langgraph:3002
