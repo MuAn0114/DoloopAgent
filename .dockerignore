@@ -26,3 +26,11 @@ training/results
 *.safetensors
 *.gguf
 *.ckpt
+# 하위 폴더의 캐시까지 제외 (위 규칙은 루트만 해당)
+**/__pycache__
+**/*.pyc
+.github
+.claude
+k8s
+rds
+*.md
