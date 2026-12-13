@@ -22,7 +22,7 @@ spec:
       securityContext: {fsGroup: 1000}
       containers:
         - name: n8n
-          image: n8nio/n8n:1
+          image: doloop-n8n
           ports: [{containerPort: 5678}]
           env:
             - {name: GENERIC_TIMEZONE, value: Asia/Seoul}
@@ -144,6 +144,10 @@ spec:
           image: doloop-fastapi
           ports: [{containerPort: 3000}]
           envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          # Google 로그인(선택). Secret이 없으면 버튼이 숨겨진다.
+          env:
+            - {name: GOOGLE_CLIENT_ID, valueFrom: {secretKeyRef: {name: doloop-google, key: GOOGLE_CLIENT_ID, optional: true}}}
+            - {name: GOOGLE_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: doloop-google, key: GOOGLE_CLIENT_SECRET, optional: true}}}
           readinessProbe: {httpGet: {path: /healthz, port: 3000}, periodSeconds: 10}
           livenessProbe: {httpGet: {path: /healthz, port: 3000}, periodSeconds: 20}
 ---

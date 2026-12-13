@@ -1,6 +1,6 @@
 """CPU 다국어 임베딩(multilingual-e5-small). LLM 생성 모델이 아니며 실제 모델을 지연 로딩한다."""
 import os
-from functools import lru_cache
+from threading import Lock
 
 MODEL_ID = 'intfloat/multilingual-e5-small'
 DIMENSIONS = 384
@@ -64,6 +64,13 @@ class Embedder:
     def embed_query(self, text):
         return self._embed([QUERY_PREFIX + text])[0]
 
-@lru_cache(maxsize=1)
+_embedder, _embedder_lock = None, Lock()
+
+
 def get_embedder():
-    return Embedder()
+    """프로세스당 모델 하나. 첫 요청이 동시에 와도 모델(약 1.2GB)을 두 번 올리지 않도록 잠근다."""
+    global _embedder
+    with _embedder_lock:
+        if _embedder is None:
+            _embedder = Embedder()
+        return _embedder

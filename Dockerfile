@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Pod별 이미지: docker build --target <collector|relay|worker|fastapi|langgraph> .
+# Pod별 이미지: docker build --target <n8n|collector|relay|worker|fastapi|langgraph> .
 # 패키지 버전은 requirements.txt 한 곳에서 관리한다. LLM 학습 및 GPU는 포함하지 않는다.
 #
 # 멀티스테이지 구성
@@ -11,6 +11,8 @@
 # 베이스 이미지는 digest로 고정한다(amd64·arm64 포함 멀티아키텍처 인덱스). 올릴 때는 아래로 새 digest를 확인한다.
 #   docker buildx imagetools inspect python:3.12-slim
 ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#   docker buildx imagetools inspect n8nio/n8n:1
+ARG N8N_IMAGE=n8nio/n8n:1.123.27@sha256:289a52a09f6dd3d5fa1f1345713e967b92fe920aff2dd263edd413ffe69de0e5
 
 FROM ${PYTHON_IMAGE} AS deps
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -109,6 +111,12 @@ COPY app/rag app/rag
 USER appuser
 EXPOSE 3002
 CMD ["uvicorn", "app.rag.api:app", "--host", "0.0.0.0", "--port", "3002"]
+
+# 1. n8n Pod: 공식 이미지에 버전을 고정하고 수집 워크플로 JSON만 넣는다.
+# 워크플로는 자동으로 가져오지 않는다(활성 예약·사용자 수정을 덮어쓰지 않도록). 처음 한 번 직접 가져온다:
+#   n8n import:workflow --input=/opt/doloop/workflows/gov24_collection_preview.json
+FROM ${N8N_IMAGE} AS n8n
+COPY n8n/workflows /opt/doloop/workflows
 
 # 5. FastAPI Pod (웹 화면·회원·요청 전달). 마지막 단계라 --target 없이 빌드하면 이 이미지가 된다.
 FROM runtime AS fastapi
