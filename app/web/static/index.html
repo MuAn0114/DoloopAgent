@@ -17,7 +17,6 @@
       <nav class="main-nav" aria-label="주요 메뉴">
         <a href="#/" data-nav="home">홈</a>
         <a href="#/search" data-nav="search">지원사업 찾기</a>
-        <a href="#/admin" data-nav="admin">수집 현황</a>
       </nav>
       <div class="auth-nav" data-guest>
         <a class="button ghost small" href="#/login">로그인</a>
@@ -35,7 +34,6 @@
       <div class="hero">
         <div class="wrap hero-inner">
           <div class="hero-copy">
-            <p class="eyebrow">정부24 공공서비스 10,000+건 기반</p>
             <h1 id="home-title" tabindex="-1">받을 수 있는 지원,<br><em>놓치지 마세요.</em></h1>
             <p class="lede">필요한 도움을 한 문장으로 적어 주세요. 관련 사업과 확인할 조건을 공고 원문과 함께 찾아드려요.</p>
             <form class="hero-search" id="hero-search" role="search">
@@ -61,7 +59,7 @@
               <p class="card-kicker">내 검색 기본값</p>
               <h2 class="card-title" data-greeting></h2>
               <ul class="tag-list" data-profile-summary></ul>
-              <div class="card-actions"><a class="button ghost" href="#/me">조건 수정</a><a class="text-link" href="#/search">내 조건으로 찾기 →</a></div>
+              <div class="card-actions"><a class="button ghost" href="#/me">조건 수정</a><a class="text-link" href="#/search">내 조건으로 찾기</a></div>
             </div>
           </aside>
         </div>
@@ -69,18 +67,18 @@
 
       <div class="wrap home-sections">
         <section class="home-block" data-member hidden aria-labelledby="for-you-title">
-          <div class="block-head"><div><p class="card-kicker">FOR YOU</p><h2 id="for-you-title">내 조건과 관련 있는 사업</h2></div><a class="text-link" href="#/search">더 찾아보기 →</a></div>
+          <div class="block-head"><h2 id="for-you-title">내 조건과 관련 있는 사업</h2><a class="text-link" href="#/search">더 찾아보기</a></div>
           <p class="muted small" id="for-you-message" aria-live="polite"></p>
           <div class="compact-grid" id="for-you-results"></div>
         </section>
 
         <section class="home-block" aria-labelledby="fields-title">
-          <div class="block-head"><div><p class="card-kicker">BY FIELD</p><h2 id="fields-title">분야별로 찾기</h2></div></div>
+          <div class="block-head"><h2 id="fields-title">분야별로 찾기</h2></div>
           <div class="field-tiles" id="field-tiles"></div>
         </section>
 
         <section class="home-block" aria-labelledby="closing-title">
-          <div class="block-head"><div><p class="card-kicker">CLOSING SOON</p><h2 id="closing-title">마감이 다가오는 사업</h2></div></div>
+          <div class="block-head"><h2 id="closing-title">마감이 다가오는 사업</h2></div>
           <p class="muted small" id="closing-message" aria-live="polite"></p>
           <ol class="deadline-list" id="closing-results"></ol>
         </section>
@@ -117,7 +115,7 @@
               <textarea id="chat-input" name="message" rows="1" maxlength="500" placeholder="상황이나 궁금한 지원을 적어 주세요" autocomplete="off"></textarea>
               <button class="chat-send" type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </form>
-            <p id="chat-notice" class="chat-notice">대화 내용은 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요.</p>
+            <p id="chat-notice" class="chat-notice">AI 답변이 켜져 있으면 대화 내용이 외부 AI로 전송돼요. 저장된 소득·특수·생애 조건은 보내지 않고 검색 필터에만 써요.</p>
           </div>
         </div>
       </div>
@@ -127,7 +125,6 @@
     <section data-view="login" hidden aria-labelledby="login-title">
       <div class="wrap auth-page">
         <form class="panel auth-card" id="login-form" novalidate>
-          <p class="card-kicker">LOG IN</p>
           <h1 id="login-title" tabindex="-1">다시 오셨네요</h1>
           <p class="muted">저장한 조건으로 바로 찾아볼게요.</p>
           <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
@@ -144,7 +141,6 @@
     <section data-view="signup" hidden aria-labelledby="signup-title">
       <div class="wrap auth-page">
         <form class="panel auth-card" id="signup-form" novalidate>
-          <p class="card-kicker">SIGN UP</p>
           <h1 id="signup-title" tabindex="-1">계정 만들기</h1>
           <p class="muted">가입 후 검색 기본값을 저장할 수 있어요.</p>
           <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
@@ -162,7 +158,6 @@
     <section data-view="onboarding" hidden aria-labelledby="onboarding-title">
       <div class="wrap auth-page">
         <form class="panel auth-card wide" id="onboarding-form">
-          <p class="card-kicker">STEP 2 / 2 · 검색 기본값</p>
           <h1 id="onboarding-title" tabindex="-1">어떤 상황이신가요?</h1>
           <p class="muted">입력한 값은 검색할 때 자동으로 채워져요. 모두 선택 사항이고 언제든 바꿀 수 있어요.</p>
           <div data-profile-fields></div>
@@ -175,7 +170,7 @@
     <!-- 마이페이지 -->
     <section data-view="me" hidden aria-labelledby="me-title">
       <div class="wrap page narrow">
-        <div class="page-head"><p class="card-kicker">MY PAGE</p><h1 id="me-title" tabindex="-1">마이페이지</h1><p class="muted" data-user-email></p></div>
+        <div class="page-head"><h1 id="me-title" tabindex="-1">마이페이지</h1><p class="muted" data-user-email></p></div>
         <form class="panel" id="me-form">
           <h2 class="panel-title">검색 기본값</h2>
           <p class="muted small">지원사업을 찾을 때 자동으로 채워지는 값이에요.</p>
@@ -191,19 +186,19 @@
     <!-- 운영: 수집 및 검색 현황 -->
     <section data-view="admin" hidden aria-labelledby="admin-title">
       <div class="wrap page">
-        <div class="page-head"><p class="card-kicker">OPERATIONS</p><h1 id="admin-title" tabindex="-1">수집 및 검색 현황</h1><p class="muted">정부24 수집 상태와 문서 처리 현황을 확인할 수 있어요.</p></div>
+        <div class="page-head"><h1 id="admin-title" tabindex="-1">수집 및 검색 현황</h1><p class="muted">정부24 수집 상태와 문서 처리 현황을 확인할 수 있어요.</p></div>
         <div class="ops-grid">
-          <section class="panel"><div class="section-title"><div><span class="card-kicker">COLLECTION</span><h3>공공서비스 수집 확인</h3></div><span id="status" class="badge">확인 중</span></div><p class="muted small">직접 수집은 n8n을 거치지 않으며 API별로 전체(페이지당 100건, 최대 200페이지)를 조회해요. 몇 분 걸릴 수 있어요. 저장된 사업은 문서 처리 큐에 등록됩니다.</p><div class="actions"><button id="refresh" class="button ghost" type="button">최근 결과 새로고침</button><button id="collect" class="button primary" type="button">직접 수집 테스트</button></div><div aria-live="polite" class="status-details"><p id="message"></p><p id="origin"></p><p id="time"></p><p id="details"></p><p id="saved"></p></div></section>
-          <section class="panel"><div class="section-title"><div><span class="card-kicker">DOCUMENT PROCESSING</span><h3>문서 처리 작업 상태</h3></div><button id="refresh-jobs" class="button ghost small" type="button">새로고침</button></div><p class="muted small">완료는 벡터 저장을 확인한 작업이며, 오래된 작업은 건너뜁니다.</p><p id="jobs-message" class="muted small" aria-live="polite">확인 중</p><p id="workers-message" class="muted small"></p><div id="jobs-results" class="job-results"></div></section>
-          <section class="panel"><div class="section-title"><div><span class="card-kicker">LATEST COLLECTION</span><h3>최근 수집된 사업</h3></div><span id="count" class="badge"></span></div><div id="results" class="program-results"></div></section>
-          <section class="panel"><div class="section-title"><div><span class="card-kicker">DATABASE</span><h3>지원사업 DB</h3></div><button id="load-db" class="button ghost small" type="button">저장된 사업 확인</button></div><p id="db-message" class="muted small">최근 수집 결과와 별개로 저장된 사업입니다.</p><div id="db-results" class="program-results"></div></section>
-          <section class="panel"><div class="section-title"><div><span class="card-kicker">SEARCH</span><h3>벡터 검색 테스트</h3></div></div><p class="muted small">검색 결과는 관련도이며 신청 자격을 확정하지 않습니다. 먼저 임베딩 생성이 필요합니다.</p><form id="search-form" class="inline-form"><label class="sr-only" for="query">검색어</label><input id="query" type="text" maxlength="300" required placeholder="예: 청년 주거 지원"><button class="button primary">검색</button></form><p id="search-message" class="muted small" aria-live="polite"></p><div id="search-results" class="program-results"></div></section>
+          <section class="panel"><div class="section-title"><h3>공공서비스 수집 확인</h3><span id="status" class="badge">확인 중</span></div><p class="muted small">직접 수집은 n8n을 거치지 않으며 API별로 전체(페이지당 100건, 최대 200페이지)를 조회해요. 몇 분 걸릴 수 있어요. 저장된 사업은 문서 처리 큐에 등록됩니다.</p><div class="actions"><button id="refresh" class="button ghost" type="button">최근 결과 새로고침</button><button id="collect" class="button primary" type="button">직접 수집 테스트</button></div><div aria-live="polite" class="status-details"><p id="message"></p><p id="origin"></p><p id="time"></p><p id="details"></p><p id="saved"></p></div></section>
+          <section class="panel"><div class="section-title"><h3>문서 처리 작업 상태</h3><button id="refresh-jobs" class="button ghost small" type="button">새로고침</button></div><p class="muted small">완료는 벡터 저장을 확인한 작업이며, 오래된 작업은 건너뜁니다.</p><p id="jobs-message" class="muted small" aria-live="polite">확인 중</p><p id="workers-message" class="muted small"></p><div id="jobs-results" class="job-results"></div></section>
+          <section class="panel"><div class="section-title"><h3>최근 수집된 사업</h3><span id="count" class="badge"></span></div><div id="results" class="program-results"></div></section>
+          <section class="panel"><div class="section-title"><h3>지원사업 DB</h3><button id="load-db" class="button ghost small" type="button">저장된 사업 확인</button></div><p id="db-message" class="muted small">최근 수집 결과와 별개로 저장된 사업입니다.</p><div id="db-results" class="program-results"></div></section>
+          <section class="panel"><div class="section-title"><h3>벡터 검색 테스트</h3></div><p class="muted small">검색 결과는 관련도이며 신청 자격을 확정하지 않습니다. 먼저 임베딩 생성이 필요합니다.</p><form id="search-form" class="inline-form"><label class="sr-only" for="query">검색어</label><input id="query" type="text" maxlength="300" required placeholder="예: 청년 주거 지원"><button class="button primary">검색</button></form><p id="search-message" class="muted small" aria-live="polite"></p><div id="search-results" class="program-results"></div></section>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer"><div class="wrap footer-inner"><div><span class="brand">Doloop<span class="brand-dot">.</span></span><p>필요한 지원이 필요한 사람에게 닿을 수 있도록.</p></div><p>정부24 공공서비스 정보를 바탕으로 안내합니다. 신청 자격과 최신 내용은 반드시 공식 공고에서 확인해 주세요. AI 설명은 참고용이에요.</p></div></footer>
+  <footer class="site-footer"><div class="wrap footer-inner"><div><span class="brand">Doloop<span class="brand-dot">.</span></span><p>필요한 지원이 필요한 사람에게 닿을 수 있도록.</p></div><p>정부24 공공서비스 정보를 바탕으로 안내합니다. 신청 자격과 최신 내용은 반드시 공식 공고에서 확인해 주세요. 답변은 참고용이에요.</p></div></footer>
 
   <template id="profile-template">
     <div class="field-grid">
