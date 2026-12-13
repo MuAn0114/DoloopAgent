@@ -36,6 +36,16 @@ class AccountsDbTest(unittest.TestCase):
         store.delete_session(f'tok-{self.tag}')
         self.assertIsNone(store.user_for_session(f'tok-{self.tag}'))
 
+    def test_google_identity_creates_once_and_refuses_taken_email(self):
+        from app.common.program_db.users import UserStore
+        store, email = UserStore(), f'g-{self.tag}@example.com'
+        uid, created = store.login_identity('google', f'sub-{self.tag}', email)
+        self.assertTrue(created)
+        self.assertEqual(store.login_identity('google', f'sub-{self.tag}', email), (uid, False))
+        self.assertIsNone(store.find_by_email(email)['password_hash'])
+        store.create(f'pw-{self.tag}@example.com', 'hash')
+        self.assertIsNone(store.login_identity('google', f'other-{self.tag}', f'pw-{self.tag}@example.com'))
+
     def test_profile_migration_runs_once(self):
         from app.common.db_connection import connect_db
         from app.common.db_cli import initialize

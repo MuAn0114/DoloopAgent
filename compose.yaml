@@ -141,6 +141,10 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       # 운영(https)에서는 true로 설정한다.
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Google 로그인. 셋 중 하나라도 비면 버튼이 숨겨진다.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/google/callback}
     # 회원 테이블은 ingestion 시작 시 storage init으로 만들어진다.
     depends_on:
       ingestion: {condition: service_healthy}
