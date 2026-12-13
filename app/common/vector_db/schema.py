@@ -1,4 +1,4 @@
-"""벡터 DB 스키마. pgvector 확장을 만들므로 rds_superuser 권한 계정으로 초기화한다."""
+"""벡터 DB 스키마. pgvector 확장을 만들므로 관리자 계정으로(Azure는 azure.extensions에 VECTOR 허용 필요) 초기화한다."""
 from app.common.db_connection import connect_db
 
 SCHEMA = '''

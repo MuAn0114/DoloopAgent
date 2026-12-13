@@ -1,6 +1,6 @@
 """python -m app.common.db_cli: DB 초기화, CSV 가져오기, 조건 재계산. 색인 등록은 jobs_cli enqueue-existing.
 
-두 DB는 나중에 각각 RDS로 옮기므로 init은 --db로 하나씩 초기화할 수 있다.
+두 DB는 나중에 각각 관리형 PostgreSQL(Azure)로 옮기므로 init은 --db로 하나씩 초기화할 수 있다.
 """
 import argparse
 import json
