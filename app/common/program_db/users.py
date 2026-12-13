@@ -16,6 +16,21 @@ class UserStore:
         except UniqueViolation:
             return None
 
+    def login_identity(self, provider, subject, email):
+        """외부 계정의 (회원 id, 새로 만들었는지). 처음이면 회원을 만든다. 같은 이메일의 기존 회원이 있으면 None."""
+        try:
+            with connect_db('PROGRAM') as conn:
+                row = conn.execute('SELECT user_id FROM user_identities WHERE provider=%s AND subject=%s',
+                                   (provider, subject)).fetchone()
+                if row:
+                    return row['user_id'], False
+                user_id = conn.execute('INSERT INTO users(email) VALUES (%s) RETURNING id', (email,)).fetchone()['id']
+                conn.execute('INSERT INTO user_identities(provider, subject, user_id) VALUES (%s,%s,%s)',
+                             (provider, subject, user_id))
+                return user_id, True
+        except UniqueViolation:
+            return None
+
     def find_by_email(self, email):
         with connect_db('PROGRAM') as conn:
             return conn.execute('SELECT id, email, password_hash FROM users WHERE email=%s', (email,)).fetchone()

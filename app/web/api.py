@@ -64,7 +64,7 @@ def create_app(transport=None, users=None, programs=None):
         # 프로세스 생존 상태이며 하위 서비스의 준비를 보증하지 않는다.
         return {'status':'ok', 'service':'gateway'}
 
-    register_accounts(app, users, programs)
+    register_accounts(app, users, programs, transport)
 
     async def proxy(request: Request, env_name: str, suffix: str):
         check_origin(request)

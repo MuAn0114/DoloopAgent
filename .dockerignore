@@ -14,6 +14,7 @@ attachments
 tests
 docs
 n8n
+!n8n/workflows
 models
 tools
 training
