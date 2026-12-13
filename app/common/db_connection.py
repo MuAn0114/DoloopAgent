@@ -1,7 +1,7 @@
 """두 DB의 접속 정보를 환경변수에서 따로 읽는다.
 
 지원사업 DB는 PROGRAM_DB_*, 벡터 DB는 VECTOR_DB_*를 쓴다. 둘을 서로 다른
-RDS 인스턴스로 옮겨도 코드는 그대로 두고 환경변수만 바꾸면 된다.
+관리형 PostgreSQL 서버로 옮겨도 코드는 그대로 두고 환경변수만 바꾸면 된다.
 연결은 프로세스마다 DB별 풀에서 빌려 쓴다(요청마다 새 SSL 연결을 열지 않고, 동시 연결 수를 제한한다).
 """
 import os
@@ -55,6 +55,6 @@ def connect_db(kind: str):
             pool = _pools[key] = ConnectionPool(
                 kwargs={**options, 'row_factory': dict_row}, min_size=1,
                 max_size=max(1, int(os.getenv('DB_POOL_MAX', '10'))), timeout=5,
-                # DB 재시작·RDS 장애 조치 뒤 끊긴 연결을 빌려주지 않도록 빌릴 때 확인한다.
+                # DB 재시작·장애 조치 뒤 끊긴 연결을 빌려주지 않도록 빌릴 때 확인한다.
                 check=ConnectionPool.check_connection, name=kind.lower(), open=True)
     return pool.connection()

@@ -29,7 +29,7 @@ n8n → 공고 수집 서비스 → 지원사업 DB + Outbox → Redis → 문�
 | `rag/` | 6. LangGraph RAG | 검색·추천 그래프, 외부 LLM 설명 |
 | `common/` | 여러 Pod 공용 | `program_db/`(지원사업 DB), `vector_db/`(벡터 DB), `embedding/`(임베딩 모델), `db_connection.py`·`db_cli.py`(두 DB 접속·관리), 작업 큐, 프로필 옵션 |
 
-두 DB를 각각 RDS로 옮기는 방법은 [rds/README.md](rds/README.md)를 참고하세요.
+두 DB를 각각 Azure Database for PostgreSQL로 옮기는 방법은 [azure-db/README.md](azure-db/README.md)를 참고하세요.
 
 ## 실행
 
@@ -40,7 +40,7 @@ docker compose --profile automation up -d --build program-db vector-db redis ing
 docker compose --profile automation ps
 ```
 
-종료는 `docker compose --profile automation stop`을 사용합니다. 서비스마다 Pod별 이미지(`Dockerfile`의 `--target`)를 쓰며, ECR·EKS 배포는 [k8s/README.md](k8s/README.md)를 참고하세요.
+종료는 `docker compose --profile automation stop`을 사용합니다. 서비스마다 Pod별 이미지(`Dockerfile`의 `--target`)를 쓰며, AKS 배포는 [k8s/README.md](k8s/README.md)를 참고하세요.
 
 ## 자격 필터와 e5 임베딩 전환
 
