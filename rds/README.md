@@ -19,6 +19,12 @@
 3. 초기 DB 이름은 `welfare`, `documents`로 만듭니다(다른 이름이면 `*_DB_NAME`을 바꿉니다).
 4. 벡터 DB는 초기화 때 `CREATE EXTENSION vector`를 실행합니다. 마스터 계정 또는 `rds_superuser` 역할이 있는 계정으로 접속하세요.
 
+### 연결 수
+
+각 프로세스는 DB별 연결 풀을 쓰고, 풀 하나는 `DB_POOL_MAX`(기본 10)개까지 연결합니다. 모두 사용 중이면 5초 기다린 뒤 오류를 냅니다.
+최대 연결 수는 대략 `Pod 수 × 10`입니다(지원사업 DB는 수집·전달기·worker·FastAPI·LangGraph가, 벡터 DB는 worker·LangGraph가 씁니다).
+RDS 인스턴스의 `max_connections`보다 작게 유지하고, Pod를 늘리면 `DB_POOL_MAX`를 줄이거나 인스턴스를 키우세요.
+
 ## 2. SSL
 
 RDS PostgreSQL 15 이상은 기본으로 SSL 접속만 받습니다(`rds.force_ssl=1`). `*_DB_SSLMODE`로 DB마다 따로 정합니다.
