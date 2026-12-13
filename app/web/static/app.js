@@ -93,12 +93,7 @@ function renderDb(container, rows) {
     // 수집 시각은 운영 화면에서만 의미가 있다.
     if (container.closest('[data-view="admin"]')) { field(dl, '가져온 시각', program.imported_at); field(dl, '수집 시각', program.collected_at); }
     if (program.source_fields) field(dl, '선정 기준', program.source_fields.selection_criteria);
-    if (row.eligibility) field(dl, '자격 비교', row.eligibility.reason);
-    if (row.experimental_llm_explanation) {
-      field(dl, '외부 LLM 설명 (검증 전)', row.experimental_llm_explanation);
-      field(dl, '모델 설명 안내', row.llm_explanation_notice);
-    }
-    if (!row.experimental_llm_explanation && row.llm_explanation_notice) field(dl, '확인 필요', row.llm_explanation_notice);
+    if (row.reason) field(dl, '자격 확인', row.reason);
     if (row.matched_text) field(dl, '검색된 문서', row.matched_text);
     article.append(dl);
     const link = program.source_url && safeLink(program.source_url, '출처 링크 열기'); if (link) article.append(link);
@@ -190,7 +185,7 @@ function compactCard(row) {
   card.append(el('h3', '', p.title || '사업명 확인 필요'), el('p', 'org', p.organization || '담당 기관 확인 필요'));
   const meta = el('div', 'meta'), field = p.source_fields && p.source_fields.service_field;
   meta.append(field ? el('span', 'tag accent', field) : el('span'));
-  const link = p.source_url && safeLink(p.source_url, '공고 보기 →'); if (link) meta.append(link);
+  const link = p.source_url && safeLink(p.source_url, '공고 보기'); if (link) meta.append(link);
   card.append(meta); return card;
 }
 async function loadForYou() {
@@ -208,9 +203,9 @@ async function loadForYou() {
 }
 function renderFieldTiles() {
   const box = $('field-tiles'); box.replaceChildren();
-  state.options.interests.forEach((field, index) => {
+  state.options.interests.forEach((field) => {
     const a = el('a', 'field-tile'); a.href = `#/search?field=${encodeURIComponent(field)}`;
-    a.append(el('span', 'no', String(index + 1).padStart(2, '0')), el('strong', '', field)); box.append(a);
+    a.append(el('strong', '', field)); box.append(a);
   });
 }
 async function loadClosing() {
