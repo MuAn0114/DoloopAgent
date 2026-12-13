@@ -10,6 +10,23 @@ def offsets_for(n):
     return [(i * 3, i * 3 + 2) for i in range(n)]
 
 
+class GetEmbedderTest(unittest.TestCase):
+    def test_concurrent_first_calls_load_model_once(self):
+        import threading, time
+        from unittest.mock import patch
+        from app.common.embedding import embedding
+        made = []
+        def slow_embedder():
+            time.sleep(0.2); made.append(1); return object()
+        with patch.object(embedding, 'Embedder', slow_embedder), patch.object(embedding, '_embedder', None):
+            got = []
+            threads = [threading.Thread(target=lambda: got.append(embedding.get_embedder())) for _ in range(8)]
+            for t in threads: t.start()
+            for t in threads: t.join()
+        self.assertEqual(len(made), 1)
+        self.assertEqual(len({id(g) for g in got}), 1)
+
+
 class SplitTokensTest(unittest.TestCase):
     def test_split_covers_text_with_overlap(self):
         offsets = offsets_for(1000)

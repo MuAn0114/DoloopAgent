@@ -1,5 +1,6 @@
 """6. LangGraph RAG Pod: 의미 검색과 (설정 시) 외부 LLM 설명."""
 import os
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException, Request
@@ -51,8 +52,19 @@ class ChatRequest(BaseModel):
         return self
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title='LangGraph RAG')
+def create_app(warmup=False) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_app):
+        if warmup:
+            # 모델을 올린 뒤에 요청을 받는다. 그동안 /healthz가 응답하지 않아 k8s가 트래픽을 보내지 않는다.
+            try:
+                from app.common.embedding.embedding import get_embedder
+                get_embedder().embed_query('준비')
+            except Exception:
+                print('임베딩 모델을 미리 올리지 못했습니다. 첫 검색 때 다시 시도합니다.', flush=True)
+        yield
+
+    app = FastAPI(title='LangGraph RAG', lifespan=lifespan)
     hide_validation_input(app)
 
     @app.get('/healthz')
@@ -131,4 +143,4 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+app = create_app(warmup=True)

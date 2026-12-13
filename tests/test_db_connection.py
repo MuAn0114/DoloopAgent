@@ -66,5 +66,27 @@ class InitTargetTest(unittest.TestCase):
             db_cli.initialize('other')
 
 
+@unittest.skipUnless(os.getenv('RUN_DB_INTEGRATION') == '1', '별도 테스트 DB가 필요합니다')
+class PoolTest(unittest.TestCase):
+    def test_reuses_connections_and_waits_when_full(self):
+        import threading
+        from app.common.db_connection import connect_db
+        # 이 테스트 전용 풀(접속 옵션이 다르면 새 풀)을 쓰려고 연결 제한 시간을 바꾼다.
+        with patch.dict(os.environ, {'DB_POOL_MAX': '2', 'PROGRAM_DB_SSLMODE': 'prefer'}):
+            pids = set()
+            def use():
+                with connect_db('PROGRAM') as conn:
+                    pids.add(conn.execute('SELECT pg_backend_pid() AS pid, pg_sleep(0.05)').fetchone()['pid'])
+            threads = [threading.Thread(target=use) for _ in range(10)]
+            for t in threads: t.start()
+            for t in threads: t.join()
+            # 동시 10개 요청도 연결 2개로 나눠 쓴다.
+            self.assertEqual(len(pids), 2)
+            # 실패한 트랜잭션은 롤백돼 다음 사용에 영향을 주지 않는다.
+            with self.assertRaises(Exception):
+                with connect_db('PROGRAM') as conn: conn.execute('SELECT 1/0')
+            with connect_db('PROGRAM') as conn: self.assertEqual(conn.execute('SELECT 1 AS one').fetchone()['one'], 1)
+
+
 if __name__ == '__main__':
     unittest.main()
