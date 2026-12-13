@@ -29,3 +29,5 @@ data:
   OPENAI_MODEL: ""
   # ALB에서 HTTPS로 받으므로 세션 쿠키에 Secure를 붙인다.
   SESSION_COOKIE_SECURE: "true"
+  # Google Cloud 콘솔의 승인된 리디렉션 URI와 글자까지 같아야 한다.
+  GOOGLE_REDIRECT_URI: https://CHANGE-ME.example.com/auth/google/callback

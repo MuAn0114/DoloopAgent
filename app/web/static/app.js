@@ -420,6 +420,10 @@ function route() {
       sendChat(`${field} 분야 지원사업 보여줘`);
     } else if (q && params.get('run')) sendChat(q);
   }
+  if (view === 'login' && params.get('error')) {
+    $('login-form').querySelector('.form-error').textContent = params.get('error') === 'email_taken'
+      ? '이미 이메일로 가입된 주소예요. 이메일과 비밀번호로 로그인하세요.' : 'Google 로그인에 실패했어요. 다시 시도해 주세요.';
+  }
   if (view === 'onboarding') fillProfile($('onboarding-form'), state.profile);
   if (view === 'me') { fillProfile($('me-form'), state.profile); $('me-form').querySelector('.form-ok').textContent = ''; }
   const heading = document.querySelector(`[data-view="${view}"] h1`);
@@ -430,7 +434,10 @@ function route() {
 (async function init() {
   try { state.options = await api('/profile/options'); }
   catch (_) { state.options = {gender: [], job: [], household: [], income: [], special: [], life: [], region: [], interests: []}; }
-  try { const me = await api('/auth/me'); state.user = me.user; state.profile = me.profile; } catch (_) {}
+  try {
+    const me = await api('/auth/me'); state.user = me.user; state.profile = me.profile;
+    document.querySelectorAll('[data-google]').forEach((node) => { node.hidden = !me.google_login; });
+  } catch (_) {}
   mountProfileFields(); renderFieldTiles(); renderAuth();
   window.addEventListener('hashchange', route); route();
 })();

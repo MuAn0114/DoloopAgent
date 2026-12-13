@@ -34,6 +34,7 @@ Secret은 파일로 저장하지 않고 직접 만든다. 각 Pod는 필요한 �
 kubectl create secret generic doloop-db --from-literal=PROGRAM_DB_PASSWORD='...' --from-literal=VECTOR_DB_PASSWORD='...'
 kubectl create secret generic doloop-gov24 --from-literal=GOV24_SERVICE_KEY='...'
 kubectl create secret generic doloop-openai --from-literal=OPENAI_API_KEY='...'   # MODEL_PROVIDER=disabled면 생략 가능
+kubectl create secret generic doloop-google --from-literal=GOOGLE_CLIENT_ID='...' --from-literal=GOOGLE_CLIENT_SECRET='...'   # Google 로그인을 쓸 때만
 ```
 
 ## 3. 배포

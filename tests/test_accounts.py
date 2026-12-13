@@ -1,6 +1,13 @@
 """회원·검색 기본값·메인화면 API를 DB 없이 검증한다."""
+import base64
+import hashlib
+import os
 import unittest
 from datetime import date
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+
+import httpx
 from fastapi.testclient import TestClient
 
 from app.web.accounts import COOKIE, hash_password, verify_password
@@ -13,6 +20,12 @@ class FakeUsers:
     def create(self, email, password_hash):
         if any(u['email'] == email for u in self.users.values()): return None
         uid = len(self.users) + 1; self.users[uid] = {'id': uid, 'email': email, 'password_hash': password_hash}; return uid
+    def login_identity(self, provider, subject, email):
+        key = (provider, subject)
+        if key in getattr(self, 'identities', {}): return self.identities[key], False
+        uid = self.create(email, None)
+        if uid is None: return None
+        self.identities = {**getattr(self, 'identities', {}), key: uid}; return uid, True
     def find_by_email(self, email): return next((u for u in self.users.values() if u['email'] == email), None)
     def create_session(self, user_id, token_hash, days): self.sessions[token_hash] = user_id
     def user_for_session(self, token_hash):
@@ -145,5 +158,72 @@ class AccountsTest(unittest.TestCase):
         }
         for text, expected in cases.items():
             self.assertEqual(deadline(text), expected, text)
+
+class GoogleLoginTest(unittest.TestCase):
+    ENV = {'GOOGLE_CLIENT_ID': 'cid', 'GOOGLE_CLIENT_SECRET': 'csecret',
+           'GOOGLE_REDIRECT_URI': 'http://localhost:3000/auth/google/callback'}
+
+    def setUp(self):
+        self.users, self.calls = FakeUsers(), []
+        self.userinfo = {'sub': 'g-1', 'email': 'Me@Gmail.com', 'email_verified': True}
+        def google(request):
+            self.calls.append(request)
+            if request.url.path == '/token': return httpx.Response(200, json={'access_token': 'at'})
+            return httpx.Response(200, json=self.userinfo)
+        self.client = TestClient(create_app(transport=httpx.MockTransport(google), users=self.users, programs=FakePrograms()),
+                                 follow_redirects=False)
+        patcher = patch.dict(os.environ, self.ENV); patcher.start(); self.addCleanup(patcher.stop)
+
+    def start(self):
+        response = self.client.get('/auth/google/login')
+        self.assertEqual(response.status_code, 302)
+        return parse_qs(urlparse(response.headers['location']).query)
+
+    def test_disabled_without_settings(self):
+        with patch.dict(os.environ, {'GOOGLE_CLIENT_SECRET': ''}):
+            self.assertEqual(self.client.get('/auth/google/login').status_code, 404)
+            self.assertFalse(self.client.get('/auth/me').json()['google_login'])
+        self.assertTrue(self.client.get('/auth/me').json()['google_login'])
+
+    def test_login_creates_user_then_reuses_it(self):
+        query = self.start()
+        self.assertEqual(query['client_id'], ['cid']); self.assertEqual(query['code_challenge_method'], ['S256'])
+        response = self.client.get('/auth/google/callback', params={'code': 'c', 'state': query['state'][0]})
+        self.assertEqual(response.headers['location'], '/#/onboarding')
+        self.assertEqual(self.client.get('/auth/me').json()['user']['email'], 'me@gmail.com')
+        # PKCE: 토큰 요청의 verifier가 처음 보낸 challenge와 맞아야 한다.
+        verifier = parse_qs(self.calls[0].content.decode())['code_verifier'][0]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+        self.assertEqual(challenge, query['code_challenge'][0])
+        self.assertEqual(self.calls[1].headers['authorization'], 'Bearer at')
+        query = self.start()
+        response = self.client.get('/auth/google/callback', params={'code': 'c', 'state': query['state'][0]})
+        self.assertEqual(response.headers['location'], '/#/')
+        self.assertEqual(len(self.users.users), 1)
+        # Google로만 가입한 회원은 비밀번호 로그인이 안 된다.
+        self.assertEqual(self.client.post('/auth/login', json={'email': 'me@gmail.com', 'password': 'password123'}).status_code, 401)
+
+    def test_rejects_bad_state_unverified_email_and_taken_email(self):
+        self.start()
+        response = self.client.get('/auth/google/callback', params={'code': 'c', 'state': 'forged'})
+        self.assertEqual(response.headers['location'], '/#/login?error=google')
+        self.assertEqual(self.calls, [])
+        self.userinfo['email_verified'] = False
+        response = self.client.get('/auth/google/callback', params={'code': 'c', 'state': self.start()['state'][0]})
+        self.assertEqual(response.headers['location'], '/#/login?error=google')
+        self.userinfo['email_verified'] = True
+        self.client.post('/auth/signup', json={'email': 'me@gmail.com', 'password': 'password123'})
+        self.client.cookies.clear()
+        response = self.client.get('/auth/google/callback', params={'code': 'c', 'state': self.start()['state'][0]})
+        self.assertEqual(response.headers['location'], '/#/login?error=email_taken')
+        self.assertIsNone(self.client.get('/auth/me').json()['user'])
+
+    def test_google_failure_is_sanitized(self):
+        self.client = TestClient(create_app(transport=httpx.MockTransport(lambda r: httpx.Response(500, text='TEST_FAKE_SECRET')),
+                                            users=self.users, programs=FakePrograms()), follow_redirects=False)
+        response = self.client.get('/auth/google/callback', params={'code': 'c', 'state': self.start()['state'][0]})
+        self.assertEqual(response.headers['location'], '/#/login?error=google')
+        self.assertNotIn('TEST_FAKE_SECRET', response.text)
+
 
 if __name__ == '__main__': unittest.main()

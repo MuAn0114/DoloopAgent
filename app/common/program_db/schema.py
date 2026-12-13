@@ -92,6 +92,15 @@ DO $$ BEGIN
   END IF;
 END $$;
 INSERT INTO schema_version VALUES (7) ON CONFLICT DO NOTHING;
+-- 외부 로그인(Google). 외부 로그인만 쓰는 회원은 비밀번호가 없다.
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS user_identities (
+  provider text NOT NULL, subject text NOT NULL,
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, subject)
+);
+INSERT INTO schema_version VALUES (8) ON CONFLICT DO NOTHING;
 '''
 def initialize():
     with connect_db('PROGRAM') as conn:
