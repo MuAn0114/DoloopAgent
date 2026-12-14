@@ -31,7 +31,21 @@ PG_PROGRAM=doloop-program-$RANDOM; PG_VECTOR=doloop-vector-$RANDOM
 GitHub Actions(`.github/workflows/ci.yml`)가 main에 들어온 커밋을 Docker Hub `muan0114/doloop-*`에 `:latest`와 `:<커밋 SHA>`로 올립니다. `kustomization.yaml`과 `db-init-job.yaml`이 이 주소를 씁니다. 따로 빌드할 필요가 없습니다.
 
 - 운영에서는 `:latest` 대신 SHA 태그를 씁니다: `cd k8s && kustomize edit set image doloop-fastapi=docker.io/muan0114/doloop-fastapi:<sha>` (6개 모두).
-- Docker Hub 저장소가 비공개라면 `imagePullSecrets`가 필요합니다. Azure Container Registry(ACR)로 옮길 때는 `az acr import`로 가져와 `az aks update --attach-acr <ACR>`로 붙이고, `newName`만 `<ACR>.azurecr.io/doloop-*`로 바꿉니다.
+- Docker Hub 저장소가 비공개라면 `imagePullSecrets`가 필요합니다.
+
+### Azure Container Registry(ACR)
+
+GitHub Secrets에 `ACR_NAME`, `ACR_USERNAME`, `ACR_PASSWORD`가 있으면 CI가 같은 이미지를 `<ACR>.azurecr.io/doloop-*`에도 올립니다. 없으면 Docker Hub에만 올립니다.
+
+```bash
+# 이름은 영문 소문자·숫자만, Azure 전체에서 고유. 관리 사용자는 기여자 권한으로도 켤 수 있다.
+az acr create -g $RG -n doloopacr0114 --sku Basic --admin-enabled true -o table
+az acr credential show -n doloopacr0114 --query "{username:username, password:passwords[0].value}" -o table
+```
+
+AKS가 ACR에서 받게 하려면 `kustomization.yaml`과 `db-init-job.yaml`의 이미지 주소를 `<ACR>.azurecr.io/doloop-*`로 바꾸고 다음 중 하나를 합니다.
+- 역할을 줄 수 있는 권한(소유자 등)이 있으면: `az aks update -g $RG -n $AKS --attach-acr doloopacr0114`
+- 기여자 권한뿐이면: `kubectl create secret docker-registry acr-pull --docker-server=doloopacr0114.azurecr.io --docker-username=<username> --docker-password=<password>` 후 `kubectl patch serviceaccount default -p '{"imagePullSecrets":[{"name":"acr-pull"}]}'` 와 같은 패치를 `doloop` 서비스 계정에도 합니다.
 
 ## 2. AKS와 Key Vault
 
