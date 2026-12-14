@@ -1,7 +1,8 @@
-# 테스트 → Pod별 이미지 6개 빌드 → (main에 반영될 때만) Docker Hub에 올린다.
+# 테스트 → Pod별 이미지 6개 빌드 → (main에 반영될 때만) Docker Hub에 올리고 AKS에 배포한다.
 # 필요한 저장소 Secrets(Settings > Secrets and variables > Actions):
 #   DOCKERHUB_USERNAME  Docker Hub 아이디 (이미지 이름: <아이디>/doloop-<pod>)
 #   DOCKERHUB_TOKEN     Docker Hub Personal Access Token (Read & Write)
+#   AKS 배포용 Secrets는 k8s/README.md "8. 자동 배포"에 있다. 없으면 배포 단계만 건너뛴다.
 name: ci
 
 on:
@@ -16,7 +17,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # PR은 새 커밋이 오면 이전 실행을 취소하고, main은 배포가 중간에 끊기지 않게 순서대로 한다.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -83,3 +85,93 @@ jobs:
           # Pod별로 캐시를 나눠, 코드만 바뀌면 패키지 설치·모델 받기를 다시 하지 않는다.
           cache-from: type=gha,scope=${{ matrix.pod }}
           cache-to: type=gha,scope=${{ matrix.pod }},mode=max
+
+  deploy:
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write   # 비밀번호 없이 Azure에 로그인(OIDC)
+    concurrency:
+      group: deploy-aks
+      cancel-in-progress: false   # 배포 도중에 끊지 않고 순서대로 한다
+    # 공개 저장소라 실행 로그를 누구나 본다. 비밀이 아닌 값도 Secrets에 두어 로그에서 가린다.
+    env:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AKS_RESOURCE_GROUP: ${{ secrets.AKS_RESOURCE_GROUP }}
+      AKS_CLUSTER_NAME: ${{ secrets.AKS_CLUSTER_NAME }}
+      KEYVAULT_NAME: ${{ secrets.KEYVAULT_NAME }}
+      POD_IDENTITY_CLIENT_ID: ${{ secrets.POD_IDENTITY_CLIENT_ID }}
+      PROGRAM_DB_SERVER: ${{ secrets.PROGRAM_DB_SERVER }}
+      VECTOR_DB_SERVER: ${{ secrets.VECTOR_DB_SERVER }}
+      APP_DOMAIN: ${{ secrets.APP_DOMAIN }}       # 선택: 없으면 Ingress(외부 공개)를 만들지 않는다
+      TLS_CERT_URI: ${{ secrets.TLS_CERT_URI }}   # APP_DOMAIN을 쓰면 필수
+    steps:
+      - name: 배포 설정 확인
+        id: check
+        run: |
+          missing=""
+          for v in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AKS_RESOURCE_GROUP AKS_CLUSTER_NAME \
+                   KEYVAULT_NAME POD_IDENTITY_CLIENT_ID PROGRAM_DB_SERVER VECTOR_DB_SERVER; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$APP_DOMAIN" ] && [ -z "$TLS_CERT_URI" ]; then missing="$missing TLS_CERT_URI"; fi
+          if [ -n "$missing" ]; then
+            echo "::notice::AKS 배포를 건너뜀. 빠진 Secrets:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      - if: steps.check.outputs.ready == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+      - name: 설정값 채우기 (저장소 파일은 CHANGE-ME 그대로, 이 실행 안에서만 바꾼다)
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          az aks get-credentials --subscription "$AZURE_SUBSCRIPTION_ID" -g "$AKS_RESOURCE_GROUP" -n "$AKS_CLUSTER_NAME" --overwrite-existing
+          sed -i "s|CHANGE-ME-identity-client-id|$POD_IDENTITY_CLIENT_ID|; s|CHANGE-ME-keyvault-name|$KEYVAULT_NAME|; s|CHANGE-ME-tenant-id|$AZURE_TENANT_ID|" k8s/keyvault.yaml
+          sed -i "s|CHANGE-ME-program|$PROGRAM_DB_SERVER|; s|CHANGE-ME-vector|$VECTOR_DB_SERVER|" k8s/config.yaml
+          if [ -n "$APP_DOMAIN" ]; then
+            sed -i "s|CHANGE-ME.example.com|$APP_DOMAIN|" k8s/config.yaml k8s/pods.yaml
+            sed -i "s|CHANGE-ME-keyvault-certificate-uri|$TLS_CERT_URI|" k8s/pods.yaml
+          fi
+          # 이번 커밋으로 만든 이미지를 쓴다. 태그가 바뀌어야 k8s가 Pod를 새로 띄운다.
+          sed -i "s|newTag: latest|newTag: $GITHUB_SHA|" k8s/kustomization.yaml
+          sed -i "s|doloop-collector:latest|doloop-collector:$GITHUB_SHA|" k8s/db-init-job.yaml
+          # 도메인이 없을 때 남는 CHANGE-ME.example.com(Google 리디렉션 주소)은 쓰지 않으므로 제외한다.
+          if grep -n "CHANGE-ME" k8s/keyvault.yaml k8s/config.yaml k8s/kustomization.yaml k8s/db-init-job.yaml | grep -v "CHANGE-ME.example.com"; then
+            echo "::error::채워지지 않은 CHANGE-ME가 있습니다"; exit 1
+          fi
+      - name: DB 초기화 (여러 번 실행해도 안전)
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          kubectl apply -f k8s/config.yaml -f k8s/keyvault.yaml
+          kubectl delete job db-init --ignore-not-found --wait=true
+          kubectl apply -f k8s/db-init-job.yaml
+          if ! kubectl wait --for=condition=complete job/db-init --timeout=300s; then
+            kubectl describe job db-init | tail -20; kubectl logs job/db-init --tail=50 || true; exit 1
+          fi
+      - name: 배포
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          if [ -n "$APP_DOMAIN" ]; then
+            kubectl apply -k k8s/
+          else
+            # 도메인이 없으면 Ingress만 빼고 적용한다(운영 접속은 port-forward).
+            kubectl apply -k k8s/ --selector 'doloop/public!=true'
+          fi
+          for d in n8n ingestion job-queue document-worker api langgraph; do
+            kubectl rollout status deploy/$d --timeout=300s
+          done
