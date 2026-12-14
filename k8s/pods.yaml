@@ -182,7 +182,6 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: api
-  labels: {doloop/public: "true"}   # 자동 배포에서 도메인이 없으면 이 라벨로 빼고 적용한다
   annotations:
     kubernetes.azure.com/tls-cert-keyvault-uri: CHANGE-ME-keyvault-certificate-uri
 spec:
