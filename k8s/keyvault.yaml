@@ -2,7 +2,7 @@
 # 앱 코드는 그대로 환경변수(secretRef)로 읽는다. Secret은 이 볼륨을 마운트한 Pod가 하나라도 떠 있을 때만 만들어진다.
 # Key Vault 비밀 이름에는 '_'를 못 쓰므로 '-'로 저장하고 objectAlias로 파일 이름을 맞춘다.
 # 값을 바꾼 뒤에는 Pod를 재시작해야 환경변수에 반영된다: kubectl rollout restart deploy
-# CHANGE-ME 값은 k8s/README.md 2절의 sed 한 줄로 채운다.
+# 비워 둔 값(대문자 표시)은 k8s/README.md 2절의 sed 한 줄로 채운다.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
