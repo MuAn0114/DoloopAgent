@@ -1,7 +1,10 @@
-# 테스트 → Pod별 이미지 6개 빌드 → (main에 반영될 때만) Docker Hub에 올린다.
+# 테스트 → Pod별 이미지 6개 빌드 → (main에 반영될 때만) Docker Hub와 Azure Container Registry에 올린다.
 # 필요한 저장소 Secrets(Settings > Secrets and variables > Actions):
 #   DOCKERHUB_USERNAME  Docker Hub 아이디 (이미지 이름: <아이디>/doloop-<pod>)
 #   DOCKERHUB_TOKEN     Docker Hub Personal Access Token (Read & Write)
+#   ACR_NAME            ACR 이름 (이미지 이름: <이름>.azurecr.io/doloop-<pod>). 없으면 ACR에는 올리지 않는다.
+#   ACR_USERNAME        ACR 관리 사용자 아이디 (az acr credential show)
+#   ACR_PASSWORD        ACR 관리 사용자 비밀번호
 name: ci
 
 on:
@@ -64,6 +67,8 @@ jobs:
     env:
       # PR에서는 빌드만 확인하고 올리지 않는다(포크 PR에는 Secrets가 없다).
       PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      HUB: ${{ secrets.DOCKERHUB_USERNAME || 'local' }}
+      ACR: ${{ secrets.ACR_NAME }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -72,14 +77,31 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - if: env.PUSH == 'true' && env.ACR != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ACR }}.azurecr.io
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+      - name: 이미지 태그 (커밋 SHA + latest, 저장소마다)
+        id: tags
+        env:
+          POD: ${{ matrix.pod }}
+        run: |
+          {
+            echo 'list<<EOF'
+            for repo in "$HUB" ${ACR:+"$ACR.azurecr.io"}; do
+              echo "$repo/doloop-$POD:$GITHUB_SHA"
+              echo "$repo/doloop-$POD:latest"
+            done
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
           target: ${{ matrix.pod }}
           push: ${{ env.PUSH == 'true' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/doloop-${{ matrix.pod }}:${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/doloop-${{ matrix.pod }}:latest
+          tags: ${{ steps.tags.outputs.list }}
           # Pod별로 캐시를 나눠, 코드만 바뀌면 패키지 설치·모델 받기를 다시 하지 않는다.
           cache-from: type=gha,scope=${{ matrix.pod }}
           cache-to: type=gha,scope=${{ matrix.pod }},mode=max
