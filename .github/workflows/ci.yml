@@ -7,11 +7,30 @@
 #   ACR_PASSWORD        ACR 관리 사용자 비밀번호
 name: ci
 
+# 테스트나 이미지에 영향을 주는 파일이 바뀔 때만 실행한다(문서만 고치면 건너뜀). 수동 실행은 항상 가능.
 on:
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "tests/**"
+      - "tools/**"
+      - "n8n/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "requirements.txt"
+      - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
+    paths:  # push와 같은 목록
+      - "app/**"
+      - "tests/**"
+      - "tools/**"
+      - "n8n/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "requirements.txt"
+      - ".github/workflows/ci.yml"
   workflow_dispatch:
 
 permissions:
