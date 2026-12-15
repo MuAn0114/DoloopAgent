@@ -1,0 +1,109 @@
+# Azure Key Vault의 비밀값을 k8s Secret으로 동기화한다(AKS 애드온 azure-keyvault-secrets-provider + 워크로드 ID).
+# 앱 코드는 그대로 환경변수(secretRef)로 읽는다. Secret은 이 볼륨을 마운트한 Pod가 하나라도 떠 있을 때만 만들어진다.
+# Key Vault 비밀 이름에는 '_'를 못 쓰므로 '-'로 저장하고 objectAlias로 파일 이름을 맞춘다.
+# 값을 바꾼 뒤에는 Pod를 재시작해야 환경변수에 반영된다: kubectl rollout restart deploy
+# CHANGE-ME 값은 k8s/README.md 2절의 sed 한 줄로 채운다.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: doloop
+  annotations:
+    azure.workload.identity/client-id: CHANGE-ME-identity-client-id
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata: {name: doloop-db}
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: CHANGE-ME-identity-client-id
+    keyvaultName: CHANGE-ME-keyvault-name
+    tenantId: CHANGE-ME-tenant-id
+    objects: |
+      array:
+        - |
+          objectName: PROGRAM-DB-PASSWORD
+          objectType: secret
+          objectAlias: PROGRAM_DB_PASSWORD
+        - |
+          objectName: VECTOR-DB-PASSWORD
+          objectType: secret
+          objectAlias: VECTOR_DB_PASSWORD
+  secretObjects:
+    - secretName: doloop-db
+      type: Opaque
+      data:
+        - {objectName: PROGRAM_DB_PASSWORD, key: PROGRAM_DB_PASSWORD}
+        - {objectName: VECTOR_DB_PASSWORD, key: VECTOR_DB_PASSWORD}
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata: {name: doloop-gov24}
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: CHANGE-ME-identity-client-id
+    keyvaultName: CHANGE-ME-keyvault-name
+    tenantId: CHANGE-ME-tenant-id
+    objects: |
+      array:
+        - |
+          objectName: GOV24-SERVICE-KEY
+          objectType: secret
+          objectAlias: GOV24_SERVICE_KEY
+  secretObjects:
+    - secretName: doloop-gov24
+      type: Opaque
+      data: [{objectName: GOV24_SERVICE_KEY, key: GOV24_SERVICE_KEY}]
+---
+# 선택: Google 로그인. Key Vault에 두 값을 넣고 pods.yaml api의 해당 볼륨 주석을 푼다.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata: {name: doloop-google}
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: CHANGE-ME-identity-client-id
+    keyvaultName: CHANGE-ME-keyvault-name
+    tenantId: CHANGE-ME-tenant-id
+    objects: |
+      array:
+        - |
+          objectName: GOOGLE-CLIENT-ID
+          objectType: secret
+          objectAlias: GOOGLE_CLIENT_ID
+        - |
+          objectName: GOOGLE-CLIENT-SECRET
+          objectType: secret
+          objectAlias: GOOGLE_CLIENT_SECRET
+  secretObjects:
+    - secretName: doloop-google
+      type: Opaque
+      data:
+        - {objectName: GOOGLE_CLIENT_ID, key: GOOGLE_CLIENT_ID}
+        - {objectName: GOOGLE_CLIENT_SECRET, key: GOOGLE_CLIENT_SECRET}
+---
+# 선택: 외부 LLM(MODEL_PROVIDER=openai). Key Vault에 값을 넣고 pods.yaml langgraph의 해당 볼륨 주석을 푼다.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata: {name: doloop-openai}
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: CHANGE-ME-identity-client-id
+    keyvaultName: CHANGE-ME-keyvault-name
+    tenantId: CHANGE-ME-tenant-id
+    objects: |
+      array:
+        - |
+          objectName: OPENAI-API-KEY
+          objectType: secret
+          objectAlias: OPENAI_API_KEY
+  secretObjects:
+    - secretName: doloop-openai
+      type: Opaque
+      data: [{objectName: OPENAI_API_KEY, key: OPENAI_API_KEY}]

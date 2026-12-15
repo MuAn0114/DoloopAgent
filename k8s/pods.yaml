@@ -1,4 +1,5 @@
-# 8개 Pod 구성. 7·8번(지원사업 DB, 벡터 DB)은 RDS라 여기 없다.
+# 8개 Pod 구성. 7·8번(지원사업 DB, 벡터 DB)은 Azure Database for PostgreSQL이라 여기 없다.
+# 비밀값을 쓰는 Pod는 ServiceAccount doloop로 Key Vault 볼륨(keyvault.yaml)을 마운트해 Secret을 동기화한다.
 # Service 이름(ingestion, langgraph, redis, api, n8n)은 compose와 같게 둬서 내부 주소 설정을 바꾸지 않는다.
 
 # ---------- 1. n8n Pod: 매일 09:00(Asia/Seoul) 공고 수집 Pod 호출 ----------
@@ -52,6 +53,8 @@ spec:
   template:
     metadata: {labels: {app: ingestion}}
     spec:
+      serviceAccountName: doloop
+      volumes: [{name: kv-db, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-db}}}, {name: kv-gov24, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-gov24}}}]
       containers:
         - name: collector
           image: doloop-collector
@@ -59,6 +62,7 @@ spec:
           envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
           env:
             - {name: GOV24_SERVICE_KEY, valueFrom: {secretKeyRef: {name: doloop-gov24, key: GOV24_SERVICE_KEY}}}
+          volumeMounts: [{name: kv-db, mountPath: /mnt/kv/db, readOnly: true}, {name: kv-gov24, mountPath: /mnt/kv/gov24, readOnly: true}]
           readinessProbe: {httpGet: {path: /healthz, port: 3001}, periodSeconds: 10}
           livenessProbe: {httpGet: {path: /healthz, port: 3001}, periodSeconds: 20}
 ---
@@ -81,6 +85,7 @@ spec:
   template:
     metadata: {labels: {app: job-queue}}
     spec:
+      serviceAccountName: doloop
       containers:
         - name: redis
           image: redis:7-alpine
@@ -91,13 +96,14 @@ spec:
         - name: outbox-relay
           image: doloop-relay
           envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          volumeMounts: [{name: kv-db, mountPath: /mnt/kv/db, readOnly: true}]
           livenessProbe:
             exec: {command: [python, -m, app.common.health, relay]}
             initialDelaySeconds: 45
             periodSeconds: 30
             timeoutSeconds: 8
       # 작업 상태의 원본은 지원사업 DB이고 Redis는 재전달 가능한 알림이라 Pod 재시작 시 비워져도 복구된다.
-      volumes: [{name: redis-data, emptyDir: {}}]
+      volumes: [{name: redis-data, emptyDir: {}}, {name: kv-db, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-db}}}]
 ---
 apiVersion: v1
 kind: Service
@@ -117,11 +123,14 @@ spec:
   template:
     metadata: {labels: {app: document-worker}}
     spec:
+      serviceAccountName: doloop
       securityContext: {fsGroup: 10001}
+      volumes: [{name: kv-db, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-db}}}]
       containers:
         - name: worker
           image: doloop-worker
           envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
+          volumeMounts: [{name: kv-db, mountPath: /mnt/kv/db, readOnly: true}]
           livenessProbe:
             exec: {command: [python, -m, app.common.health, worker]}
             initialDelaySeconds: 120
@@ -139,6 +148,11 @@ spec:
   template:
     metadata: {labels: {app: api}}
     spec:
+      serviceAccountName: doloop
+      volumes:
+        - {name: kv-db, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-db}}}
+        # Google 로그인을 쓸 때 아래 줄과 volumeMounts의 kv-google 줄 주석을 푼다.
+        # - {name: kv-google, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-google}}}
       containers:
         - name: fastapi
           image: doloop-fastapi
@@ -148,6 +162,9 @@ spec:
           env:
             - {name: GOOGLE_CLIENT_ID, valueFrom: {secretKeyRef: {name: doloop-google, key: GOOGLE_CLIENT_ID, optional: true}}}
             - {name: GOOGLE_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: doloop-google, key: GOOGLE_CLIENT_SECRET, optional: true}}}
+          volumeMounts:
+            - {name: kv-db, mountPath: /mnt/kv/db, readOnly: true}
+            # - {name: kv-google, mountPath: /mnt/kv/google, readOnly: true}
           readinessProbe: {httpGet: {path: /healthz, port: 3000}, periodSeconds: 10}
           livenessProbe: {httpGet: {path: /healthz, port: 3000}, periodSeconds: 20}
 ---
@@ -158,22 +175,21 @@ spec:
   selector: {app: api}
   ports: [{port: 3000, targetPort: 3000}]
 ---
-# AWS Load Balancer Controller 필요. 인증 없는 운영 경로(/ingestion, /jobs)는 공개하지 않는다.
+# AKS 애플리케이션 라우팅 애드온(관리형 NGINX) 필요. 인증 없는 운영 경로(/ingestion, /jobs)는 공개하지 않는다.
 # 운영 화면은 kubectl port-forward svc/api 3000:3000 으로 접속한다.
+# HTTPS 인증서는 Key Vault 인증서를 애드온이 가져와 Secret keyvault-api로 만든다(k8s/README.md 4절).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: api
   annotations:
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
-    alb.ingress.kubernetes.io/certificate-arn: CHANGE-ME-acm-certificate-arn
-    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    kubernetes.azure.com/tls-cert-keyvault-uri: CHANGE-ME-keyvault-certificate-uri
 spec:
-  ingressClassName: alb
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls: [{hosts: [CHANGE-ME.example.com], secretName: keyvault-api}]
   rules:
-    - http:
+    - host: CHANGE-ME.example.com
+      http:
         paths:
           - {path: /, pathType: Exact, backend: {service: {name: api, port: {number: 3000}}}}
           - {path: /static, pathType: Prefix, backend: {service: {name: api, port: {number: 3000}}}}
@@ -194,7 +210,12 @@ spec:
   template:
     metadata: {labels: {app: langgraph}}
     spec:
+      serviceAccountName: doloop
       securityContext: {fsGroup: 10001}
+      volumes:
+        - {name: kv-db, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-db}}}
+        # 외부 LLM을 쓸 때 아래 줄과 volumeMounts의 kv-openai 줄 주석을 푼다.
+        # - {name: kv-openai, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: doloop-openai}}}
       containers:
         - name: langgraph
           image: doloop-langgraph
@@ -202,6 +223,9 @@ spec:
           envFrom: [{configMapRef: {name: doloop-config}}, {secretRef: {name: doloop-db}}]
           env:
             - {name: OPENAI_API_KEY, valueFrom: {secretKeyRef: {name: doloop-openai, key: OPENAI_API_KEY, optional: true}}}
+          volumeMounts:
+            - {name: kv-db, mountPath: /mnt/kv/db, readOnly: true}
+            # - {name: kv-openai, mountPath: /mnt/kv/openai, readOnly: true}
           readinessProbe: {httpGet: {path: /healthz, port: 3002}, periodSeconds: 10}
           livenessProbe: {httpGet: {path: /healthz, port: 3002}, periodSeconds: 20}
 ---
