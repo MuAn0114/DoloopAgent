@@ -1,6 +1,6 @@
 # 서비스 분리와 Redis Outbox 전환 안내
 
-기준: Git 커밋 `442cf0b`. 기존에는 한 앱이 웹·수집·LangGraph를 실행했고 `document_jobs`가 PostgreSQL 큐였습니다. 새 구조에서는 웹 `api`, 수집 `ingestion`, 추천 `langgraph`, `document-worker`가 별도 프로세스이며 Redis가 알림을 전달합니다. PostgreSQL의 `document_jobs`와 `document_outbox`가 작업 상태와 복구의 기준입니다. Compose의 `outbox-relay`는 별도 컨테이너이고, Kubernetes에서는 작업 큐 Pod에 Redis와 함께 사이드카로 둡니다. 매니페스트와 ECR 배포 순서는 [k8s/README.md](../k8s/README.md)에 있습니다.
+기준: Git 커밋 `442cf0b`. 기존에는 한 앱이 웹·수집·LangGraph를 실행했고 `document_jobs`가 PostgreSQL 큐였습니다. 새 구조에서는 웹 `api`, 수집 `ingestion`, 추천 `langgraph`, `document-worker`가 별도 프로세스이며 Redis가 알림을 전달합니다. PostgreSQL의 `document_jobs`와 `document_outbox`가 작업 상태와 복구의 기준입니다. Compose의 `outbox-relay`는 별도 컨테이너이고, Kubernetes에서는 작업 큐 Pod에 Redis와 함께 사이드카로 둡니다. 매니페스트와 AKS 배포 순서는 [k8s/README.md](../k8s/README.md)에 있습니다.
 
 ## 처리와 복구
 
@@ -89,7 +89,7 @@ docker compose --profile automation up -d n8n
 
 ## 배포 및 자원 참고
 
-8개 Pod는 n8n, 공고 수집, 작업 큐(Redis + Outbox 사이드카), 문서 Worker, FastAPI, LangGraph, 지원사업 DB·벡터 DB(RDS)입니다. Compose에서는 사이드카가 별도 서비스라 9개 컨테이너가 보입니다. 이미지는 Pod별로 따로 빌드하며(`Dockerfile`의 `--target`) 크기는 수집·전달기·FastAPI 약 200MB, Worker·LangGraph는 임베딩 모델(약 470MB)을 포함해 약 1GB입니다. readiness/liveness와 Secret 분리는 `k8s/`에 있고, CPU·메모리 제한, 인증·암호화와 관측성은 실제 부하에 맞춰 정해야 합니다. 실제 EKS 클러스터·외부 LLM·정부24·n8n 예약은 검증하지 않았습니다.
+8개 Pod는 n8n, 공고 수집, 작업 큐(Redis + Outbox 사이드카), 문서 Worker, FastAPI, LangGraph, 지원사업 DB·벡터 DB(Azure PostgreSQL)입니다. Compose에서는 사이드카가 별도 서비스라 9개 컨테이너가 보입니다. 이미지는 Pod별로 따로 빌드하며(`Dockerfile`의 `--target`) 크기는 수집·전달기·FastAPI 약 200MB, Worker·LangGraph는 임베딩 모델(약 470MB)을 포함해 약 1GB입니다. readiness/liveness와 Secret 분리는 `k8s/`에 있고, CPU·메모리 제한, 인증·암호화와 관측성은 실제 부하에 맞춰 정해야 합니다. 실제 AKS 클러스터·외부 LLM·정부24·n8n 예약은 검증하지 않았습니다.
 
 아래는 **측정값이 아닌 초기 실험 예시**입니다. 작업 큐 Pod의 Outbox 사이드카 자원도 별도 요청해야 하고, 첫 임베딩 로딩·부하·장애 복구 중 피크에 따라 제한을 높여야 할 수 있습니다. DB 운영에서는 처리량·캐시·백업과 CPU 아키텍처를 고려하세요.
 

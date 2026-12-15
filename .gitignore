@@ -12,11 +12,8 @@ data/exports/
 local-backups/
 .fastembed_cache/
 # 학습 데이터는 검수·라이선스 확인 전 저장소에 올리지 않는다.
-training/*
-!training/README.md
-training/generated/
-training/runs/
-training/results/
+# 예전 LLM 학습 결과(로컬에만 둔다)
+training/
 .llama_env/
 .llama_env314/
 .llama_cache/

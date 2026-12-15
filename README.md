@@ -29,7 +29,7 @@ n8n → 공고 수집 서비스 → 지원사업 DB + Outbox → Redis → 문�
 | `rag/` | 6. LangGraph RAG | 검색·추천 그래프, 외부 LLM 설명 |
 | `common/` | 여러 Pod 공용 | `program_db/`(지원사업 DB), `vector_db/`(벡터 DB), `embedding/`(임베딩 모델), `db_connection.py`·`db_cli.py`(두 DB 접속·관리), 작업 큐, 프로필 옵션 |
 
-두 DB를 각각 RDS로 옮기는 방법은 [rds/README.md](rds/README.md)를 참고하세요.
+두 DB를 각각 Azure Database for PostgreSQL로 옮기는 방법은 [azure-db/README.md](azure-db/README.md)를 참고하세요.
 
 ## 실행
 
@@ -40,7 +40,7 @@ docker compose --profile automation up -d --build program-db vector-db redis ing
 docker compose --profile automation ps
 ```
 
-종료는 `docker compose --profile automation stop`을 사용합니다. 서비스마다 Pod별 이미지(`Dockerfile`의 `--target`)를 쓰며, ECR·EKS 배포는 [k8s/README.md](k8s/README.md)를 참고하세요.
+종료는 `docker compose --profile automation stop`을 사용합니다. 서비스마다 Pod별 이미지(`Dockerfile`의 `--target`)를 쓰며, AKS 배포는 [k8s/README.md](k8s/README.md)를 참고하세요.
 
 ## 자격 필터와 e5 임베딩 전환
 
@@ -86,4 +86,4 @@ python -m app.common.embedding.evaluate --cases my_cases.json --models minilm,e5
 python -m unittest discover -s tests -v
 ```
 
-기본 테스트는 실제 정부24·외부 LLM을 호출하지 않습니다. Redis·DB·브라우저 통합 테스트는 반드시 별도로 생성한 테스트 서버와 DB를 사용하세요. 브라우저 테스트(`tests/test_split_browser_integration.py`)는 Playwright 기본 Chromium을 쓰며, 다른 브라우저 파일을 쓰려면 `CHROMIUM_PATH`를 지정하세요. 자세한 실행, 장애 복구와 한계는 [전환·복구 안내](docs/services-redis-outbox.md), 과거 학습 자료는 [보관 안내](training/README.md)를 참고하세요.
+기본 테스트는 실제 정부24·외부 LLM을 호출하지 않습니다. Redis·DB·브라우저 통합 테스트는 반드시 별도로 생성한 테스트 서버와 DB를 사용하세요. 브라우저 테스트(`tests/test_split_browser_integration.py`)는 Playwright 기본 Chromium을 쓰며, 다른 브라우저 파일을 쓰려면 `CHROMIUM_PATH`를 지정하세요. 자세한 실행, 장애 복구와 한계는 [전환·복구 안내](docs/services-redis-outbox.md), 과거 LLM 학습 자료는 GitHub `archive/pre-rag-cleanup-20261204` 브랜치에 보관돼 있습니다.
